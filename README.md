@@ -35,7 +35,7 @@ mkdir ~/Applications/meatproxy &&
 
 | Feature | Setup |
 | --- | --- |
-| Open apps and websites | Choose **Open command bar**. No Codex account required. |
+| Open common apps and websites | Choose **Open command bar**. No Codex account required. |
 | Dictation | Install English (US) or Italian in System Settings → Keyboard → Dictation. Pick the same language in Preferences and allow microphone access when you press the mic. |
 | Find onscreen text | Add the current app under Privacy & Security → Screen & System Audio Recording, in the screen recording list above the audio-only list. |
 | Click, scroll and type | Enable the current app under Privacy & Security → Accessibility. |
@@ -47,11 +47,9 @@ The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `
 
 | Command | How it works |
 | --- | --- |
+| Open Discord | Codex can launch an installed app by name even when it is off screen. |
+| Open Monkeytype | Codex can navigate through a browser. Unfamiliar sites require visual access. |
 | Open Notes | Launches an installed app locally. |
-| Open Discord | Looks for the named app in standard Applications folders, even when it is closed. |
-| Open Monkey Type | Opens monkeytype.com in the default browser. |
-| Visit example.org | Opens an explicit HTTPS domain, including optional paths. Use the domain for unfamiliar sites. |
-| Install GarageBand | Opens an App Store search. Review the developer and price before approving the download. |
 | Open Safari and search Google for the Northern Lights | Sends your query to Google in Safari. |
 | New tab | Sends Command–T to the focused app. Arrow commands like “right arrow” also work locally. |
 | Search YouTube for piano lessons | Opens a YouTube search URL directly. |

@@ -194,3 +194,36 @@ extension AgentTests {
     XCTAssertFalse(Flow.planningEnabled(prefs))
   }
 }
+
+// Stop at the first validated action. No real screen data or input events.
+@MainActor private final class LaunchScene: OperatorScreen {
+  struct Observed: Error {}
+  var first: DesktopStep?
+  func capture() async throws -> Snapshot { try await ButtonScene().capture() }
+  func perform(_ step: DesktopStep, in frame: Snapshot) async throws {
+    first = step
+    throw Observed()
+  }
+}
+
+extension AgentTests {
+  @MainActor func testOffscreenLaunchPlanning() async throws {
+    guard ProcessInfo.processInfo.environment["MEATPROXY_CHECK_VISION"] == "1" else {
+      throw XCTSkip("Opt in to check launch planning with a synthetic screen.")
+    }
+    let client = OperatorClient()
+    defer { client.close() }
+    for (prompt, targets) in [("Open Discord", ["discord"]),
+                              ("Open Monkeytype", ["safari", "google chrome", "chrome", "firefox", "arc", "brave", "microsoft edge"])] {
+      client.reset()
+      let scene = LaunchScene()
+      do {
+        _ = try await client.run(prompt, desktop: scene, instructions: "", model: "", speed: "default", status: { _ in })
+      } catch is LaunchScene.Observed {}
+      let action = try XCTUnwrap(scene.first)
+      print("First action", prompt, action.op, action.text ?? "")
+      XCTAssertEqual(action.op, "open")
+      XCTAssertTrue(targets.contains(action.text?.lowercased() ?? ""), prompt)
+    }
+  }
+}

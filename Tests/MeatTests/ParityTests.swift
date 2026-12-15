@@ -101,3 +101,18 @@ extension ParityTests {
         XCTAssertThrowsError(try DesktopPlan(actions: [.init(op: "open", text: "Terminal")], message: "Open").validate(in: frame))
     }
 }
+
+extension ParityTests {
+    @MainActor func testModelLaunchNames() async throws {
+        let frame = try await PlaybackScreen().capture()
+        func check(_ name: String) throws {
+            try DesktopPlan(actions: [.init(op: "open", text: name)], message: "").validate(in: frame)
+        }
+        for name in ["Discord", "Photo Booth", "My Independent App", String(repeating: "a", count: 70)] {
+            XCTAssertNoThrow(try check(name), name)
+        }
+        for name in ["", " ", ".", "../Discord", "https://example.org", "file:foo", "a\nb", String(repeating: "a", count: 71)] {
+            XCTAssertThrowsError(try check(name), name)
+        }
+    }
+}

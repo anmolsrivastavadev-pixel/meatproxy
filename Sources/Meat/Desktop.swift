@@ -53,6 +53,14 @@ struct Snapshot {
 enum QuickCommand: Equatable {
     case open(String), search(String?, String), scroll(Int), locate(String, click: Bool)
 
+    // The shortcut vocabulary is smaller than the set of installed apps.
+    static func validAppName(_ name: String) -> Bool {
+        (1...70).contains(name.count) && !name.hasPrefix(".") &&
+        name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
+        name.rangeOfCharacter(from: CharacterSet(charactersIn: "/:").union(.controlCharacters)) == nil &&
+        name.lowercased() != "terminal"
+    }
+
     static let aliases = [
         "calendario": "Calendar", "calcolatrice": "Calculator", "contatti": "Contacts",
         "foto": "Photos", "mappe": "Maps", "messaggi": "Messages", "musica": "Music",
@@ -174,70 +182,47 @@ enum QuickCommand: Equatable {
         "brave": "com.brave.Browser", "edge": "com.microsoft.edgemac"
     ]
 
-    private func application(_ name: String) -> URL? {
-        let key = name.lowercased()
-        let known = ["calculator": "com.apple.calculator", "notes": "com.apple.Notes",
-                     "calcolatrice": "com.apple.calculator", "note": "com.apple.Notes",
-                     "music": "com.apple.Music", "finder": "com.apple.finder",
-                     "vs code": "com.microsoft.VSCode", "spotify": "com.spotify.client"]
-        if let id = browsers[key] ?? known[key], let url = workspace.urlForApplication(withBundleIdentifier: id) {
-            return url
+    private static let webTargets = [
+        "google": "www.google.com", "google drive": "drive.google.com",
+        "google maps": "maps.google.com", "youtube": "www.youtube.com",
+        "gmail": "mail.google.com", "chatgpt": "chatgpt.com"
+    ]
+
+    func application(_ name: String) -> URL? {
+        guard QuickCommand.validAppName(name) else { return nil }
+        for app in workspace.runningApplications where app.activationPolicy == .regular {
+            guard let url = app.bundleURL else { continue }
+            let labels = [app.localizedName, url.deletingPathExtension().lastPathComponent]
+            if labels.contains(where: { $0?.caseInsensitiveCompare(name) == .orderedSame }) {
+                return url
+            }
         }
-        guard !name.contains("/"), !name.contains("\0"), !name.hasPrefix(".") else { return nil }
-        for folder in ["/Applications", "/System/Applications", "/System/Applications/Utilities",
-                       "/Applications/Utilities", NSHomeDirectory() + "/Applications"] {
+        let folders = ["/System/Applications", "/Applications", NSHomeDirectory() + "/Applications",
+                       "/System/Library/CoreServices", "/System/Applications/Utilities", "/Applications/Utilities"]
+        for folder in folders {
             let path = URL(fileURLWithPath: folder).appendingPathComponent(name + ".app")
             if Bundle(url: path)?.bundleIdentifier != nil { return path }
         }
         return nil
     }
 
-    static let sites = ["monkeytype": "monkeytype.com", "monkey type": "monkeytype.com", "google.com": "www.google.com", "google drive": "drive.google.com",
-                     "google maps": "maps.google.com", "youtube.com": "www.youtube.com", "youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com",
-                     "github": "github.com", "reddit": "reddit.com", "wikipedia": "wikipedia.org",
-                     "netflix": "netflix.com", "chatgpt": "chatgpt.com", "linkedin": "linkedin.com"]
-
-    // Resolve only a complete user command. Model-generated open steps retain
-    // their separate allowlist, and partial speech cannot launch arbitrary apps.
-    enum Destination: Equatable {
-        case application(String), website(URL), store(URL)
-    }
-
-    func destination(_ input: String) -> Destination? {
-        let line = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = line.lowercased()
-        guard let prefix = ["open ", "launch ", "go to ", "visit ", "apri ", "vai su ", "install "]
-            .first(where: { lower.hasPrefix($0) }) else { return nil }
-        let name = String(line.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: " .!"))
-        guard !name.isEmpty, name.count <= 2048 else { return nil }
-        if prefix == "install " {
-            guard name.count <= 100, !QuickCommand.hasFollowup(name) else { return nil }
-            var store = URLComponents(string: "macappstore://apps.apple.com/search")
-            store?.queryItems = [URLQueryItem(name: "term", value: name)]
-            return store?.url.map(Destination.store)
-        }
-        if name.count <= 128, let app = application(name),
-           let id = Bundle(url: app)?.bundleIdentifier, !protected(id) {
-            return .application(name)
-        }
-        let target = Self.sites[name.lowercased()] ?? name
-        guard target.range(of: #"(?i)\A(?:https://)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?:[/?#][^\s\\]*)?\z"#,
-                           options: .regularExpression) != nil,
-              let url = URL(string: target.lowercased().hasPrefix("https://") ? target : "https://" + target),
-              url.host != nil else { return nil }
-        return .website(url)
-    }
-
     func openApp(_ requested: String) async throws {
-        let name = QuickCommand.aliases[requested.lowercased()] ?? requested
         try Task.checkCancellation()
-        if let app = application(name), let id = Bundle(url: app)?.bundleIdentifier, !protected(id) {
-            do { _ = try await workspace.openApplication(at: app, configuration: .init()) }
-            catch { try Task.checkCancellation(); throw LaunchUnavailable() }
+        let name = QuickCommand.aliases[requested.lowercased()] ?? requested
+        if let host = Self.webTargets[name.lowercased()] {
+            guard let url = URL(string: "https://" + host + "/"), workspace.open(url) else {
+                throw LaunchUnavailable()
+            }
             return
         }
-        guard let host = Self.sites[name.lowercased()], let url = URL(string: "https://" + host),
-              workspace.open(url) else { throw LaunchUnavailable() }
+        guard let app = application(name), let id = Bundle(url: app)?.bundleIdentifier else {
+            throw LaunchUnavailable()
+        }
+        guard !protected(id), id != Bundle.main.bundleIdentifier else {
+            throw DesktopError("Control paused for this protected app.")
+        }
+        do { _ = try await workspace.openApplication(at: app, configuration: .init()) }
+        catch { try Task.checkCancellation(); throw LaunchUnavailable() }
     }
 
     func local(_ prompt: String) async throws -> String? {
@@ -303,19 +288,7 @@ enum QuickCommand: Equatable {
                                    x: Int(center.x * CGFloat(frame.width)), y: Int(center.y * CGFloat(frame.height)))
             try await perform(step, in: frame)
             return (click ? "Clicked " : "Highlighted ") + label
-        case nil:
-            switch destination(prompt) {
-            case .application(let name):
-                try await openApp(name)
-                return "Opened " + name
-            case .website(let url):
-                guard workspace.open(url) else { throw LaunchUnavailable() }
-                return "Opened " + (url.host ?? url.absoluteString)
-            case .store(let url):
-                guard workspace.open(url) else { throw DesktopError("Could not open the App Store.") }
-                return "Check the publisher and approve the download in the App Store."
-            case nil: return nil
-            }
+        case nil: return nil
         }
     }
 
@@ -415,7 +388,7 @@ enum QuickCommand: Equatable {
             try await Task.sleep(for: .milliseconds(delay))
             return
         }
-        if step.op == "open", let name = step.text, QuickCommand.launchTargets.contains(name.lowercased()) {
+        if step.op == "open", let name = step.text, QuickCommand.validAppName(name) {
             try validate(frame)
             try await openApp(name)
             return

@@ -24,7 +24,7 @@ struct DesktopPlan: Decodable {
         guard let delay = step.amount, (1...2000).contains(delay) else { throw invalid }
       case "open":
         guard actions.count == 1, let name = step.text,
-              QuickCommand.launchTargets.contains(name.lowercased()) else { throw invalid }
+              QuickCommand.validAppName(name) else { throw invalid }
       case "key":
         guard let key = step.key?.lowercased() else { throw invalid }
         let arrows: Set<String> = ["up", "down", "left", "right"]
@@ -110,7 +110,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.8"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.9"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -184,8 +184,10 @@ final class OperatorClient {
     (return, tab, escape, space, arrows, pageup, pagedown, backspace).
     Modifiers allowed: shift with arrows/return/tab, cmd with arrows/a/l/f/t/n/z/b/i/u/s/r/g/o/[/],
     cmd+shift with n/s/z. Use type for printable text. mark only for highlighting.
-    To launch a common app like Safari, Chrome, Calculator or Notes use open with text as the app name
-    as the only action. wait takes amount in milliseconds from 1 to 2000. type accepts one line only.
+    Launch any installed app by name, even if hidden or closed. Use open alone with text containing
+    only the app name, never a path or URL. For websites use a browser, cmd+l, type and return.
+    Search for the official site when the domain is unclear. If an app is unavailable, inspect the
+    screen and consider a browser alternative. Stop before purchases or installation approvals. wait takes amount in milliseconds from 1 to 2000. type accepts one line only.
     observe waits for a new screenshot. Set irrelevant fields to null. Stop each batch before a focus change
     or a step that depends on the results of a preceding action. Avoid repeating failed actions.
     """

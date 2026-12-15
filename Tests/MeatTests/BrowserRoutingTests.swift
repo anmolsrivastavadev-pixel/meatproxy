@@ -28,30 +28,18 @@ final class BrowserRoutingTests: XCTestCase {
 }
 
 extension BrowserRoutingTests {
-    @MainActor func testLiveMonkeytype() async throws {
-        guard ProcessInfo.processInfo.environment["MEATPROXY_CHECK_SITE"] == "1" else {
-            throw XCTSkip("Set MEATPROXY_CHECK_SITE=1 to open Monkeytype in your default browser.")
-        }
-        let result = try await MacDesktop().local("Open Monkeytype")
-        XCTAssertEqual(result, "Opened monkeytype.com")
-    }
-}
-
-extension BrowserRoutingTests {
-    @MainActor func testDestinations() throws {
+    @MainActor func testVisualFallbackForNonShortcuts() async throws {
         let desktop = MacDesktop()
-        XCTAssertEqual(desktop.destination("Open Monkey Type."), .website(URL(string: "https://monkeytype.com")!))
-        XCTAssertEqual(desktop.destination("Visit example.org/Test?q=A"), .website(URL(string: "https://example.org/Test?q=A")!))
-        XCTAssertEqual(desktop.destination("Open https://example.org"), .website(URL(string: "https://example.org")!))
-        XCTAssertEqual(desktop.destination("Open TextEdit"), .application("TextEdit"))
-        if FileManager.default.fileExists(atPath: "/Applications/Discord.app") {
-            XCTAssertEqual(desktop.destination("Open Discord"), .application("Discord"))
+        for command in ["Open Monkeytype", "Visit example.org", "Open Discord", "Install GarageBand",
+                        "Open GitHub", "Open Reddit", "Open Netflix", "Open LinkedIn"] {
+            let result = try await desktop.local(command)
+            XCTAssertNil(result, command)
         }
-        guard case .store(let url) = desktop.destination("Install Example & Test") else { return XCTFail() }
-        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "Example & Test")
-        for input in ["open Terminal", "open file:///tmp/file", "visit https://user@example.com",
-                      "open example.org and click Save", "open unknown", "open ../Discord"] {
-            XCTAssertNil(desktop.destination(input), input)
+        XCTAssertNotNil(desktop.application("TextEdit"))
+        XCTAssertNil(desktop.application("../TextEdit"))
+        if FileManager.default.fileExists(atPath: "/Applications/Discord.app") {
+            let url = try XCTUnwrap(desktop.application("Discord"))
+            XCTAssertEqual(Bundle(url: url)?.bundleIdentifier, "com.hnc.Discord")
         }
     }
 }
