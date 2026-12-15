@@ -19,6 +19,14 @@ final class ReplayTests: XCTestCase {
         var flushing = false
         var launches = [String]()
         var commands = [String]()
+        // As in the microphone helper, keep feeding frames while a phrase finalizes.
+        let (requests, flushes) = AsyncStream<Void>.makeStream()
+        let worker = Task {
+            for await _ in requests {
+                try await analyzer.finalize(through: nil)
+            }
+        }
+        defer { flushes.finish(); worker.cancel() }
         let begin = ProcessInfo.processInfo.systemUptime
         let reader = Task { @MainActor in
             for try await result in speech.results {
@@ -49,14 +57,16 @@ final class ReplayTests: XCTestCase {
             let result = window.poll(at: time) { flush = true }
             if flush && !flushing {
                 flushing = true
-                try await analyzer.finalize(through: nil)
+                flushes.yield(())
             }
             if let command = result {
                 print("Dispatched", time, command)
                 commands.append(command.lowercased())
             }
         }
+        flushes.finish()
         sender.finish()
+        try await worker.value
         try await analyzer.finalizeAndFinishThroughEndOfInput()
         try await reader.value
         XCTAssertEqual(launches, ["safari"])

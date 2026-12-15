@@ -315,6 +315,11 @@ extension AgentTests {
     flow.prepareSession()
     let reused = try await flow.client.preparedSession()
     XCTAssertTrue(original == reused)
+    flow.busy = true
+    flow.stop()
+    flow.prepareSession()
+    let afterStop = try await flow.client.preparedSession()
+    XCTAssertTrue(afterStop != original, "An interrupted request must release the previous session")
     flow.client.prepare(instructions: "Separate configuration for this test", model: "")
     let changed = try await flow.client.preparedSession()
     XCTAssertTrue(changed != original)

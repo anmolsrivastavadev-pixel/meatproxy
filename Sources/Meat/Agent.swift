@@ -112,7 +112,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.7"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.8"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -400,6 +400,7 @@ private final class StdioBridge {
   private var stdin: FileHandle?
   private let writer = DispatchQueue(label: "meatproxy.operator.input")
   private var pending = Set<Int>()
+  private var abandonedStarts = [Int: String]()
   private var replies = [Int: Packet]()
   private var completed = [String: Packet]()
   private var messages = [String: String]()
@@ -466,6 +467,8 @@ private final class StdioBridge {
     if running { child?.terminate() }
     child = nil
     pending.removeAll()
+    abandonedStarts.removeAll()
+    listeners.removeAll()
     replies.removeAll()
     completed.removeAll()
     messages.removeAll()
@@ -495,8 +498,15 @@ private final class StdioBridge {
   func call(_ method: String, _ params: Packet) async throws -> Packet {
     serial += 1
     let id = serial
+    try Task.checkCancellation()
     pending.insert(id)
+    var received = false
     defer {
+      // An interrupted start can still create a remote resource after the caller exits.
+      if !received && pending.contains(id) && (method == "turn/start" || method == "thread/start") {
+        abandonedStarts[id] = params["threadId"] as? String ?? ""
+        if let reply = replies[id] { cleanUpLateStart(id, reply) }
+      }
       pending.remove(id)
       replies[id] = nil
     }
@@ -504,6 +514,7 @@ private final class StdioBridge {
     let deadline = ContinuousClock.now + .seconds(35)
     while true {
       if let packet = replies[id] {
+        received = true
         if let result = packet["result"] as? Packet { return result }
         throw BridgeError(
           (packet["error"] as? Packet)?["message"] as? String ?? "Codex failed: \(method)")
@@ -532,8 +543,20 @@ private final class StdioBridge {
       {
         completed[id] = turn
       }
-    } else if let id = packet["id"] as? Int, pending.contains(id) {
-      replies[id] = packet
+    } else if let id = packet["id"] as? Int {
+      if pending.contains(id) { replies[id] = packet }
+      else { cleanUpLateStart(id, packet) }
+    }
+  }
+
+  private func cleanUpLateStart(_ id: Int, _ packet: Packet) {
+    guard let parent = abandonedStarts.removeValue(forKey: id),
+          let result = packet["result"] as? Packet else { return }
+    if let turn = (result["turn"] as? Packet)?["id"] as? String, !parent.isEmpty {
+      discard("turn/interrupt", ["threadId": parent, "turnId": turn])
+      forget(turn)
+    } else if let session = (result["thread"] as? Packet)?["id"] as? String {
+      discard("thread/unsubscribe", ["threadId": session])
     }
   }
 

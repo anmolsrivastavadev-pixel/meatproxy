@@ -395,7 +395,7 @@ struct EscapePair {
         work?.cancel()
         work = nil
         mac.clearHighlight()
-        client.cancel()
+        if busy { client.reset() } else { client.cancel() }
         inFlightRequest = nil
         clearEarly()
         voice.discard()
