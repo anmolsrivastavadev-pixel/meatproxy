@@ -113,25 +113,27 @@ enum QuickCommand: Equatable {
 
     // A typed search names the service explicitly. Keep the original words
     // for the query, and use normalized tokens only for matching the grammar.
-    private static func typedSearch(_ text: String) -> Self? {
+    private static func typedSearch(_ text: String, browser: String? = nil) -> Self? {
         let raw = text.split(whereSeparator: { $0.isWhitespace })
         let tokens = raw.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
-        guard tokens.count >= 4, !tokens.contains(""),
+        guard tokens.count >= 2, !tokens.contains(""),
               let last = tokens.last, !PhraseWindow.needsObject.contains(last) else { return nil }
         let range: Range<Int>
-        switch tokens[1...2].joined(separator: " ") {
+        switch tokens.dropFirst().prefix(2).joined(separator: " ") {
         case "google for", "su google": range = 3..<tokens.count
         default:
-            guard last == "google", ["on", "su"].contains(tokens[tokens.count - 2]) else { return nil }
+            let suffix = last == "google" && ["on", "su"].contains(tokens[tokens.count - 2])
+            guard suffix || browser != nil else { return nil }
             let start = tokens[1] == "for" ? 2 : 1
-            guard start < tokens.count - 2 else { return nil }
-            range = start..<(tokens.count - 2)
+            let end = tokens.count - (suffix ? 2 : 0)
+            guard start < end else { return nil }
+            range = start..<end
         }
         let terms = tokens[range].joined(separator: " ")
         let extraAction = #"\b(then|instead|actually|poi|quindi|invece|anzi|(and|e) (open|click|select|type|scroll|apri|clicca|seleziona|scrivi|send|save|show|tell|copy|go|read|write|summarize|find|choose|search|download|share|invia|salva|mostrami|dimmi|copia|vai|leggi))\b"#
         guard terms.range(of: extraAction, options: .regularExpression) == nil else { return nil }
         let phrase = raw[range].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ".,"))
-        return (1...240).contains(phrase.count) ? .search(nil, phrase) : nil
+        return (1...240).contains(phrase.count) ? .search(browser?.lowercased() == "google" ? nil : browser, phrase) : nil
     }
 
     static func dispatch(_ raw: String, typed: Bool) -> Self? {
@@ -192,10 +194,7 @@ enum QuickCommand: Equatable {
             }
         }
         if let parts = match(#"^(?:open|launch|apri|go to|vai su) (safari|google chrome|chrome|google),? (?:and|then|e|poi|quindi|dopo)(?: (?:and|then|e|poi|quindi|dopo))* ((?:search|cerca(?:mi)?) .+)$"#) {
-            if case .search(_, let query) = parse(parts[1]) { return search(query, in: parts[0]) }
-            let query = String(parts[1].drop(while: { !$0.isWhitespace }).dropFirst())
-            guard query.range(of: #"(?i)^(?:su|google|on)\b|^for$"#, options: .regularExpression) == nil else { return nil }
-            return search(query.replacingOccurrences(of: #"(?i)^for "#, with: "", options: .regularExpression), in: parts[0])
+            return typedSearch(parts[1], browser: parts[0])
         }
         // Only a submitted command can target a literal label that sounds unfinished.
         if submitted || !hasFollowup(line) {
@@ -254,6 +253,27 @@ enum QuickCommand: Equatable {
         if workspace.frontmostApplication?.processIdentifier == ownPID, let previous, !previous.isTerminated {
             previous.activate(options: [])
         }
+    }
+
+    // Activation is asynchronous. Allow the previous app to become frontmost
+    // before checking its identity, without relaxing the per-action checks.
+    static func awaitFocus(ready: () -> Bool, activate: () -> Void,
+                           pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(15)) }) async throws {
+        try Task.checkCancellation()
+        if ready() { return }
+        activate()
+        for _ in 0..<20 {
+            try await pause()
+            try Task.checkCancellation()
+            if ready() { return }
+        }
+    }
+
+    private func settleFocus() async throws {
+        try await Self.awaitFocus(ready: {
+            guard let front = workspace.frontmostApplication else { return false }
+            return front.processIdentifier != ownPID
+        }, activate: restoreFocus)
     }
 
     private func protected(_ bundle: String) -> Bool {
@@ -328,6 +348,7 @@ enum QuickCommand: Equatable {
         alreadyOpened = nil
         try Task.checkCancellation()
         if let shortcut = Shortcut.parse(prompt, typed: typed) {
+            try await settleFocus()
             _ = try activeApp()
             guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
             switch shortcut {
@@ -357,6 +378,7 @@ enum QuickCommand: Equatable {
             } else if !workspace.open(url) { throw DesktopError("Couldn’t open your browser.") }
             return "Google search · " + query
         case .scroll(let amount):
+            try await settleFocus()
             _ = try activeApp()
             guard let location = CGEvent(source: nil)?.location else { throw DesktopError("Pointer unavailable.") }
             try scroll(amount, location)
@@ -392,6 +414,7 @@ enum QuickCommand: Equatable {
 
     func capture() async throws -> Snapshot {
         try Task.checkCancellation()
+        try await settleFocus()
         let app = try activeApp()
         guard CGPreflightScreenCaptureAccess() else { throw DesktopError("Enable Screen Recording for meatproxy.") }
         let screen = CGMainDisplayID()
@@ -497,6 +520,7 @@ enum QuickCommand: Equatable {
             return
         }
         if step.op == "mark" { highlight(try frame.point(step.x, step.y), label: step.text); return }
+        try await settleFocus()
         try validate(frame)
         let pointer = ["click","doubleClick","rightClick","scroll","move","drag"].contains(step.op)
         if pointer { passPointer(true) }

@@ -2,6 +2,19 @@ import XCTest
 @testable import Meat
 
 final class PanelRoutingTests: XCTestCase {
+    func testBareSubjectsUseDesktopRouting() {
+        for subject in ["calculator", "Mac performance"] {
+            for prefix in ["", "Show me "] {
+                for suffix in ["", "!", "?"] {
+                    let input = prefix + subject + suffix
+                    XCTAssertNil(PanelIntent.route(input, active: nil), input)
+                    XCTAssertNil(QuickCommand.dispatch(input, typed: true), input)
+                }
+            }
+        }
+        XCTAssertEqual(PanelIntent.route("Show me Mac performance panel", active: nil), .local(.performance))
+    }
+
     func testDesktopRequestsReachDesktopRouting() {
         let searches = ["Mac performance", "timer 5 minutes", "machine performance"]
         for query in searches {

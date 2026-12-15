@@ -57,3 +57,18 @@ extension SubmittedCommandTests {
         return result
     }
 }
+
+extension SubmittedCommandTests {
+    @MainActor func testGoogleAsFirstWordOfSpokenSearchTerm() {
+        for (prefix, browser) in [("Apri Safari e cerca ", "Safari"), ("Open Chrome and search ", "Chrome")] {
+            for term in ["Google Maps", "Google Earth!", "google", "Google Photos?"] {
+                let request = prefix + term
+                let lead = NavigationLead.split(request)?.0
+                XCTAssertEqual(lead?.remaining(request), request)
+                XCTAssertEqual(QuickCommand.dispatch(request, typed: false), .search(browser, term))
+                XCTAssertNil(QuickCommand.dispatch(request, typed: true))
+            }
+        }
+        XCTAssertNil(QuickCommand.dispatch("Open Safari and search Google Maps then click home", typed: false))
+    }
+}

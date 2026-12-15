@@ -85,12 +85,12 @@ enum PanelIntent: Equatable {
         // subject is also the name of a local panel.
         if s.hasPrefix("ui ") { return .generate }
         if let clock = timerIntent(s, active: active == .timer) { return clock }
-        if s == "calculator" || s.wholeMatch(of: #/(?:build|show|create|make)(?: me)?(?: a| the)? calculator/#) != nil {
+        if s.wholeMatch(of: #/(?:build|create|make)(?: me)?(?: a| the)? calculator/#) != nil {
             return .local(.calculator)
         }
         if ["control my mac","mac controls","show controls","control centre","control center"].contains(s) { return .local(.controls) }
         if ["system monitor","system performance","show cpu usage","system dashboard"].contains(s)
-            || s.wholeMatch(of: #/(?:show (?:me )?)?(?:my |the )?mac(?:['’]s)? performance(?: panel)?/#) != nil {
+            || s.wholeMatch(of: #/(?:show (?:me )?)?(?:(?:my |the )mac(?:['’]s)? performance(?: panel)?|mac performance panel)/#) != nil {
             return .local(.performance)
         }
         if s.hasPrefix("compare ") || s.hasPrefix("explain ") {

@@ -15,6 +15,8 @@ Build with `bash build.sh` and open `dist/meatproxy.app` after quitting any othe
 | Explain quantum computing | Review a Codex prompt and choose Generate |
 | UI show a bar chart for Mon 3, Tue 7 and Wed 4 | Review the request, generate the chart, then say “make it a donut chart” |
 
+Bare subjects such as “calculator” and “Mac performance” and requests like “Show me calculator” use desktop planning and can send a screenshot to Codex. For local panels say “Build me a calculator” or “Show me my Mac’s performance”.
+
 The prefix `UI ` always selects text-only panel review, even for prompts mentioning a timer or Mac performance. Use it to request a panel without a screenshot. Requests about visible tabs, windows, or a screen, such as “Explain this screen”, can use visual control and send screenshots to Codex. Searches and typing commands containing panel names stay on the desktop command path. Other recognised prompts include “compare”, “explain” and “make a checklist”. Other requests retain normal desktop automation behaviour, which can act automatically and share screenshots. Use synthetic examples during testing.
 
 ## Contributor guide
