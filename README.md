@@ -21,6 +21,16 @@ open dist/meatproxy.app
 
 You can move the app to Applications before the first launch. Quit any older version first. This build is signed locally. For a consistent identity across builds, use `SIGN_AS="Apple Development: Your Name (TEAMID)" ./build.sh` with your own certificate. Rebuilding with an ad hoc signature can require fresh permissions.
 
+If you build inside an iCloud-synced folder and see a Finder metadata warning, copy the app outside that folder before opening it. For a fresh installation, these commands create a new directory and verify the installed copy. If the directory already exists, choose a new destination first.
+
+```sh
+mkdir -p ~/Applications
+mkdir ~/Applications/meatproxy &&
+  cp -RX dist/meatproxy.app ~/Applications/meatproxy/ &&
+  codesign --verify --strict ~/Applications/meatproxy/meatproxy.app &&
+  open ~/Applications/meatproxy/meatproxy.app
+```
+
 ### Choose what to enable
 
 | Feature | Setup |

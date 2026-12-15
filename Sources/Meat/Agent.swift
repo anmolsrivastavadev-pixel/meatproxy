@@ -12,8 +12,38 @@ struct DesktopPlan: Decodable {
 
   static let operations = [
     "click", "doubleClick", "rightClick", "move", "drag", "scroll", "type", "key", "mark",
-    "observe",
+    "observe", "open", "wait",
   ]
+  func validate(in frame: Snapshot) throws {
+    let invalid = BridgeError("Invalid desktop action. Nothing in this batch was executed.")
+    guard actions.count <= 10 else { throw invalid }
+    for step in actions {
+      switch step.op {
+      case "observe": break
+      case "wait":
+        guard let delay = step.amount, (1...2000).contains(delay) else { throw invalid }
+      case "open":
+        guard actions.count == 1, let name = step.text,
+              QuickCommand.launchTargets.contains(name.lowercased()) else { throw invalid }
+      case "key":
+        let modifiers = Set(step.modifiers ?? [])
+        guard let key = step.key?.lowercased(), MacDesktop.keyCodes[key] != nil,
+              modifiers.isSubset(of: ["cmd", "ctrl", "shift", "option"]),
+              !(modifiers.contains("cmd") && key == "q") else { throw invalid }
+      case "type":
+        guard let text = step.text, (1...4000).contains(text.utf16.count),
+              text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else { throw invalid }
+      case "move", "click", "doubleClick", "rightClick", "mark", "scroll", "drag":
+        _ = try frame.point(step.x, step.y)
+        if step.op == "drag" { _ = try frame.point(step.toX, step.toY) }
+        if step.op == "scroll" {
+          guard let amount = step.amount, (-3000...3000).contains(amount), amount != 0 else { throw invalid }
+        }
+      default: throw invalid
+      }
+    }
+  }
+
   static var schema: [String: Any] {
     var fields: Packet = [
       "op": ["type": "string", "enum": operations],
@@ -70,7 +100,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.0"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.1"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -128,6 +158,8 @@ final class OperatorClient {
     Use JPEG pixels from the top left. click/doubleClick/rightClick/move/mark need x,y. drag also needs toX,toY.
     scroll uses x,y and signed amount in pixels (positive up). type takes ordinary text. key uses a key name
     (letter, digit, return, escape, tab, arrow direction or space) and modifiers. mark only for highlighting.
+    To launch a common app like Safari, Chrome, Calculator or Notes use open with text as the app name
+    as the only action. wait takes amount in milliseconds from 1 to 2000. type accepts one line only.
     observe waits for a new screenshot. Set irrelevant fields to null. Stop each batch before a focus change
     or a step that depends on the results of a preceding action. Avoid repeating failed actions.
     """
@@ -163,7 +195,7 @@ final class OperatorClient {
         let task =
           index == 0
           ? "Preferences: \(instructions)\nRequest: \(prompt)" : "Check the result and continue."
-        let text = "\(task)\nFront app: \(frame.app), image: \(frame.width) x \(frame.height)"
+        let text = "\(task)\n\(frame.feedback)\nFront app: \(frame.app), image: \(frame.width) x \(frame.height)"
         let input = [
           ["type": "text", "text": text],
           ["type": "image", "url": "data:image/jpeg;base64," + frame.jpeg.base64EncodedString()],
@@ -199,29 +231,56 @@ final class OperatorClient {
     plan: (Snapshot, Int) async throws -> DesktopPlan
   ) async throws -> String {
     let epoch = generation
-    var lastImage: Data?
+    var previous: Snapshot?
     var lastSteps = [DesktopStep]()
-    var repeats = 0
+    var repeats = 0, interruptions = 0, observations = 0, turn = 0
+    var feedback = ""
     for n in 0..<48 {
       try check(epoch)
       status("Checking screen · \(n + 1)")
-      let snapshot = try await screen.capture()
-      try check(epoch)
-      let batch = try await plan(snapshot, n)
-      try check(epoch)
-      if batch.actions.isEmpty { return batch.message }
-      if lastImage == snapshot.jpeg && lastSteps == batch.actions {
-        repeats += 1
-        if repeats >= 2 { throw BridgeError("No visible progress. Check the screen before retrying.") }
-      } else { repeats = 0 }
-      lastImage = snapshot.jpeg
-      lastSteps = batch.actions
-      status(batch.message)
-      for step in batch.actions {
+      var completed = 0
+      var executing = false
+      do {
+        var snapshot = try await screen.capture()
         try check(epoch)
-        try await screen.perform(step, in: snapshot)
+        snapshot.feedback = feedback
+        let batch = try await plan(snapshot, turn)
+        turn += 1
+        try check(epoch)
+        if batch.actions.isEmpty { return batch.message }
+        try batch.validate(in: snapshot)
+        let passive = batch.actions.allSatisfy { ["observe", "wait"].contains($0.op) }
+        observations = passive ? observations + 1 : 0
+        guard observations <= 6 else { throw BridgeError("No visible progress after waiting.") }
+        if !passive, let prior = previous, prior.pid == snapshot.pid, prior.app == snapshot.app,
+           prior.bounds == snapshot.bounds, prior.jpeg == snapshot.jpeg, lastSteps == batch.actions {
+          repeats += 1
+          guard repeats < 2 else { throw BridgeError("No visible progress. Check the screen before retrying.") }
+          feedback = "Skipped duplicate actions on an unchanged screen. Try another approach or stop."
+          continue
+        }
+        if !passive {
+          previous = snapshot
+          lastSteps = batch.actions
+          repeats = 0
+        }
+        executing = true
+        status(batch.message)
+        for step in batch.actions {
+          try check(epoch)
+          try await screen.perform(step, in: snapshot)
+          completed += 1
+        }
+        feedback = ""
+        try await Task.sleep(for: .milliseconds(240))
+      } catch is FocusChanged {
+        interruptions += 1
+        guard interruptions <= 3 else { throw FocusChanged() }
+        if executing {
+          feedback = "Focus changed. Completed actions: \(completed). The next may be partial. Inspect before retrying."
+        }
+        try await Task.sleep(for: .milliseconds(120))
       }
-      try await Task.sleep(for: .milliseconds(240))
     }
     throw BridgeError("Step limit reached. Check progress before continuing.")
   }

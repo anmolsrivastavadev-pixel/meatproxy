@@ -23,7 +23,7 @@ enum Shortcut: Equatable {
         }
         for prefix in ["search youtube for ", "open youtube and search for ", "open youtube and search ", "cerca su youtube "] where key.hasPrefix(prefix) {
             let query = String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-            return query.isEmpty ? nil : .youtubeSearch(query)
+            return query.isEmpty || QuickCommand.hasFollowup(query) ? nil : .youtubeSearch(query)
         }
         let selection = key.replacingOccurrences(of: "open youtube and ", with: "", options: .anchored)
         for (number, word) in ["first","second","third","fourth","fifth"].enumerated() {

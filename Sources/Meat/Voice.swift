@@ -55,7 +55,7 @@ struct PhraseWindow {
         guard !parts.contains(where: { ["actually","instead","no","not","wait","non","anzi","invece"].contains($0.lowercased()) }),
               !launched, let verb = parts.first?.lowercased(), ["open", "launch", "apri"].contains(verb),
               let split = parts.firstIndex(where: { $0.lowercased() == (verb == "apri" ? "e" : "and") }),
-              (2...5).contains(split), parts.count > split + 1 else { return nil }
+              (2...5).contains(split), QuickCommand.launchTargets.contains(parts[1..<split].joined(separator: " ").lowercased()) else { return nil }
         launched = true
         return parts[1..<split].joined(separator: " ")
     }
@@ -66,15 +66,26 @@ struct PhraseWindow {
                         "a", "in", "on", "il", "la", "di", "search", "cerca", "type", "scrivi"]
         let tail = tokens.last?.lowercased() ?? ""
         let pending = dangling + ["then", "but", "with", "into", "actually", "instead", "no", "click", "scroll", "find", "show", "go", "scorri", "clicca", "anzi", "con", "una"]
-        let unfinished = pending.contains(tail) && Shortcut.parse(text) == nil
-        let short = Shortcut.parse(text) != nil || ["scroll","scorri"].contains(tokens.first?.lowercased() ?? "")
-        let pause = short ? 0.38 : 0.75
+        let shortcut = Shortcut.parse(text)
+        let command = QuickCommand.parse(text)
+        let scrolling: Bool
+        if case .scroll = command { scrolling = true } else { scrolling = false }
+        let unfinished = (pending.contains(tail) || tail == "su") && shortcut == nil && !scrolling
+        let pause: Double
+        if scrolling { pause = 0.36 }
+        else if case .youtubeSearch = shortcut { pause = 0.76 }
+        else if shortcut != nil { pause = 0.36 }
+        else if case .open(let name) = command, QuickCommand.launchTargets.contains(name.lowercased()) {
+            pause = name.lowercased() == "google" ? 0.65 : 0.36
+        } else if tokens.contains(where: { ["search", "cerca", "cercami", "type", "scrivi", "google"].contains($0.lowercased()) }) {
+            pause = 0.76
+        } else { pause = tokens.count > 4 ? 0.59 : 0.48 }
         let quiet = now - sound
         let stable = now - changed
         if unfinished {
-            guard stable >= 6 else { return nil }
+            guard stable >= 6, quiet >= 0.76 else { return nil }
         } else {
-            guard stable >= min(0.45, pause), quiet >= pause || stable >= 2.5 else { return nil }
+            guard stable >= (pause == 0.36 ? 0.15 : 0.45), quiet >= pause else { return nil }
         }
         let result = unfinished ? "" : text
         consumedWords = max(consumedWords, segmentWords)

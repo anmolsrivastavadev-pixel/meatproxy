@@ -16,5 +16,16 @@ if [ -e dist/meatproxy.app ]; then
     mv dist/meatproxy.app "dist/previous-$(date +%s)-$$.app"
 fi
 cp -RX "$temp/meatproxy.app" dist/
-codesign --verify --strict dist/meatproxy.app
+# iCloud Drive can add Finder metadata immediately after copying to Documents.
+# Verify the same metadata-free copy used when installing to Applications.
+if ! codesign --verify --strict dist/meatproxy.app 2>"$temp/verify.log"; then
+    if ! grep -q "resource fork, Finder information" "$temp/verify.log"; then
+        cat "$temp/verify.log" >&2
+        exit 1
+    fi
+    mkdir "$temp/check"
+    cp -RX dist/meatproxy.app "$temp/check/"
+    codesign --verify --strict "$temp/check/meatproxy.app"
+    echo "Finder metadata detected. Install using cp -RX as described in README.md."
+fi
 echo "Built dist/meatproxy.app"

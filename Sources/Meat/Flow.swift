@@ -196,7 +196,12 @@ struct EscapePair {
             }
             do {
                 await earlyLaunch?.value
-                try await Task.sleep(for: .milliseconds(140))
+                let opened = mac.alreadyOpened
+                if case .open = QuickCommand.parse(text) {
+                    try Task.checkCancellation()
+                } else {
+                    try await Task.sleep(for: .milliseconds(140))
+                }
                 try Task.checkCancellation()
                 if let result = try await mac.local(text) {
                     if current == ticket { response = result }
@@ -208,7 +213,8 @@ struct EscapePair {
                     response = "Open Settings to connect Codex and allow screen and control access."
                     return
                 }
-                let reply = try await client.run(text, desktop: mac,
+                let request = opened.map { "Already opened \($0). Inspect the result and continue without repeating the launch.\nOriginal request: \(text)" } ?? text
+                let reply = try await client.run(request, desktop: mac,
                     instructions: prefs.string(forKey: "instructions") ?? "",
                     model: prefs.string(forKey: "model") ?? "",
                     speed: prefs.string(forKey: "speed") ?? "default") { [weak self] update in

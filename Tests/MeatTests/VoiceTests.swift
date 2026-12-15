@@ -5,10 +5,10 @@ final class VoiceTests: XCTestCase {
     func testStreamingAndCorrection() {
         var phrase = PhraseWindow()
         phrase.accept("Open Safari and", start: 0, end: 1, final: true, now: 1)
-        XCTAssertNil(phrase.firstApp())
+        XCTAssertEqual(phrase.firstApp(), "Safari")
         XCTAssertNil(phrase.take(at: 2))
         phrase.accept("search Rome", start: 1, end: 2, final: false, now: 2)
-        XCTAssertEqual(phrase.firstApp(), "Safari")
+        XCTAssertNil(phrase.firstApp())
         phrase.accept("search Milan", start: 1, end: 2.1, final: false, now: 2.2)
         XCTAssertNil(phrase.firstApp())
         phrase.heard(at: 2.4)

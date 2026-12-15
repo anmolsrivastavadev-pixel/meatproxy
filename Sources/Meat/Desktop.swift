@@ -14,7 +14,12 @@ private struct DesktopError: LocalizedError {
     init(_ message: String) { errorDescription = message }
 }
 
+struct FocusChanged: LocalizedError {
+    var errorDescription: String? { "Focus changed repeatedly. Keep the target app in front and retry." }
+}
+
 struct Snapshot {
+    var feedback = ""
     let jpeg: Data
     let width, height: Int
     let app: String
@@ -38,6 +43,18 @@ struct Snapshot {
 enum QuickCommand: Equatable {
     case open(String), search(String?, String), scroll(Int), locate(String, click: Bool)
 
+    static let launchTargets: Set<String> = [
+        "safari", "google chrome", "chrome", "firefox", "brave", "arc", "edge", "finder",
+        "calculator", "calcolatrice", "notes", "note", "music", "spotify", "google", "youtube",
+        "gmail", "google maps", "google drive", "github", "reddit", "wikipedia", "netflix",
+        "chatgpt", "linkedin", "calendar", "mail", "messages", "maps", "photos", "textedit"
+    ]
+
+    static func hasFollowup(_ input: String) -> Bool {
+        input.range(of: #"\b(?:then|poi|(?:and|e)\s+(?:open|click|select|play|type|scroll|press|close|apri|clicca|seleziona|scrivi|scorri|premi|chiudi))\b"#,
+                    options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     static func parse(_ raw: String) -> Self? {
         let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         func match(_ pattern: String) -> [String]? {
@@ -47,16 +64,32 @@ enum QuickCommand: Equatable {
                 Range(hit.range(at: index), in: line).map { String(line[$0]) } ?? ""
             }
         }
-        if let fields = match(#"^(?:(?:open|launch|apri) (.+?) (?:and|e) )?(?:search(?: google)? for|google|cerca(?: su google)?) (.+)$"#) {
-            return .search(fields[0].isEmpty ? nil : fields[0], fields[1])
+        if let parts = match(#"^(?:open|launch|apri) (.+?) (?:and then|e poi) ((?:search|cerca).+)$"#) {
+            return parse("open " + parts[0] + " and " + parts[1])
+        }
+        guard !hasFollowup(line) else { return nil }
+        if let fields = match(#"^(?:search(?: for)?|cerca(?:mi)?) (.+?) (?:on|su) google$"#) {
+            return .search(nil, fields[0])
+        }
+        if let fields = match(#"^(?:(?:open|launch|apri) (.+?) (?:and|e) )?(?:search(?: google)? for|google|cerca(?:mi)? su google) (.+)$"#) {
+            let browser = fields[0]
+            return .search(browser.isEmpty || browser.lowercased() == "google" ? nil : browser, fields[1])
+        }
+        if let fields = match(#"^(?:(?:open|launch|apri) (.+?) (?:and|e) )?(?:search|cerca(?:mi)?) (.+)$"#) {
+            guard fields[1].range(of: #"(?i)^(su|google|for|youtube|on)\b"#, options: .regularExpression) == nil else { return nil }
+            return .search(fields[0].isEmpty || fields[0].lowercased() == "google" ? nil : fields[0], fields[1])
         }
         if let fields = match(#"^(?:scroll|scorri) (up|down|su|giù|in alto|in basso)[.!]?$"#) {
             return .scroll(["up", "su", "in alto"].contains(fields[0].lowercased()) ? 560 : -560)
         }
-        if let fields = match(#"^(highlight|mark|evidenzia|click(?: on)?|clicca(?: su)?) (.+)$"#) {
-            return .locate(fields[1], click: fields[0].lowercased().hasPrefix("clic"))
+        if let fields = match(#"^(highlight|mark|evidenzia|mostrami dove si trova|click(?: on)?|clicca(?: su)?|fai clic su) (.+)$"#) {
+            let label = fields[1].trimmingCharacters(in: CharacterSet(charactersIn: " «»“”\""))
+            guard !label.isEmpty else { return nil }
+            return .locate(label, click: fields[0].lowercased().contains("clic"))
         }
         if let fields = match(#"^(?:open|start|launch|go to|apri|avvia|vai su) (.+?)[.!]?$"#) {
+            guard !["terminal", "terminale", "iterm", "iterm2"].contains(fields[0].lowercased()),
+                  fields[0].range(of: #"(?i)\s(and|e)\b"#, options: .regularExpression) == nil else { return nil }
             return .open(fields[0])
         }
         return nil
@@ -139,7 +172,7 @@ enum QuickCommand: Equatable {
 
     func openApp(_ name: String) async throws {
         try Task.checkCancellation()
-        if let app = application(name) {
+        if let app = application(name), let id = Bundle(url: app)?.bundleIdentifier, !protected(id) {
             _ = try await workspace.openApplication(at: app, configuration: .init())
             return
         }
@@ -256,8 +289,8 @@ enum QuickCommand: Equatable {
         config.showsCursor = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         try Task.checkCancellation()
-        guard try activeApp().processIdentifier == app.processIdentifier,
-              let bytes = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.82])
+        guard try activeApp().processIdentifier == app.processIdentifier else { throw FocusChanged() }
+        guard let bytes = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.82])
         else { throw DesktopError("Screen changed. Try again.") }
         return Snapshot(jpeg: bytes, width: image.width, height: image.height,
                         app: app.localizedName ?? "Mac", pid: app.processIdentifier, bounds: area, excluded: excluded)
@@ -301,13 +334,22 @@ enum QuickCommand: Equatable {
         try Task.checkCancellation()
         guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
         guard try activeApp().processIdentifier == frame.pid, CGDisplayBounds(CGMainDisplayID()) == frame.bounds else {
-            throw DesktopError("Focus or screen changed. Try again.")
+            throw FocusChanged()
         }
     }
 
     func perform(_ step: DesktopStep, in frame: Snapshot) async throws {
         try Task.checkCancellation()
         if step.op == "observe" { return }
+        if step.op == "wait", let delay = step.amount, (1...2000).contains(delay) {
+            try await Task.sleep(for: .milliseconds(delay))
+            return
+        }
+        if step.op == "open", let name = step.text, QuickCommand.launchTargets.contains(name.lowercased()) {
+            try validate(frame)
+            try await openApp(name)
+            return
+        }
         if step.op == "mark" { highlight(try frame.point(step.x, step.y)); return }
         try validate(frame)
         let pointer = ["click","doubleClick","rightClick","scroll","move","drag"].contains(step.op)
@@ -370,8 +412,7 @@ enum QuickCommand: Equatable {
         }
     }
 
-    private func press(_ step: DesktopStep) throws {
-        let names: [String: CGKeyCode] = [
+    nonisolated static let keyCodes: [String: CGKeyCode] = [
             "a":0,"s":1,"d":2,"f":3,"h":4,"g":5,"z":6,"x":7,"c":8,"v":9,"b":11,
             "q":12,"w":13,"e":14,"r":15,"y":16,"t":17,"1":18,"2":19,"3":20,"4":21,
             "6":22,"5":23,"=":24,"9":25,"7":26,"-":27,"8":28,"0":29,"]":30,"o":31,
@@ -380,7 +421,9 @@ enum QuickCommand: Equatable {
             "delete":51,"backspace":51,"escape":53,"home":115,"pageup":116,"end":119,
             "pagedown":121,"left":123,"right":124,"down":125,"up":126
         ]
-        guard let code = names[step.key?.lowercased() ?? ""] else { throw DesktopError("Unknown key.") }
+
+    private func press(_ step: DesktopStep) throws {
+        guard let code = Self.keyCodes[step.key?.lowercased() ?? ""] else { throw DesktopError("Unknown key.") }
         var flags = CGEventFlags()
         for modifier in step.modifiers ?? [] {
             switch modifier.lowercased() {

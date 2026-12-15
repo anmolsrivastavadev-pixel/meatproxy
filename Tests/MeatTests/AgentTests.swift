@@ -10,7 +10,7 @@ private final class TestScreen: OperatorScreen {
   var actions = [String]()
   func capture() async throws -> Snapshot {
     captures += 1
-    return Snapshot(jpeg: image, width: 256, height: 256, app: "Synthetic")
+    return Snapshot(jpeg: image, width: 256, height: 256, app: "Synthetic", bounds: CGRect(x: 0, y: 0, width: 256, height: 256))
   }
   func perform(_ step: DesktopStep, in frame: Snapshot) async throws {
     actions.append(step.op)
@@ -61,7 +61,7 @@ final class AgentTests: XCTestCase {
       XCTFail("Should stop")
     } catch {
       XCTAssertTrue(error.localizedDescription.contains("progress"))
-      XCTAssertEqual(screen.actions.count, 2)
+      XCTAssertEqual(screen.actions.count, 1)
     }
   }
 
