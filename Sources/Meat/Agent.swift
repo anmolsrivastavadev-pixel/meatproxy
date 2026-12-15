@@ -100,17 +100,19 @@ final class OperatorClient {
   private let server = StdioBridge()
   private var thread: String?
   private var options = [String]()
+  private var opening: Task<String, Error>?
+  private var sessionEpoch = UUID()
   private var generation = 0
   private var activeTurn: String?
   private(set) var visualModels: [VisualModel] = []
 
   func connect() async throws -> Bool {
     if !server.running {
-      thread = nil
+      releaseSession()
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.11"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.12"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -119,7 +121,7 @@ final class OperatorClient {
     }
     let reply = try await server.call("account/read", ["refreshToken": false])
     visualModels = []
-    guard (reply["account"] as? Packet)?["type"] as? String == "chatgpt" else { return false }
+    guard (reply["account"] as? Packet)?["type"] as? String == "chatgpt" else { reset(); return false }
     var request: Packet = [:]
     var cursors = Set<String>()
     var available = [VisualModel]()
@@ -159,10 +161,53 @@ final class OperatorClient {
     activeTurn = nil
   }
 
-  func reset() {
-    cancel()
+  // Create a temporary thread without starting a model turn or taking a screenshot.
+  // A replacement request can share the handshake, even if the original was cancelled.
+  func prepare(instructions: String, model: String) {
+    guard server.running, let choice = VisualModel.select(visualModels, preferred: model) else { return }
+    let key = [instructions, choice.id]
+    if options == key && (thread != nil || opening != nil) { return }
+    releaseSession()
+    options = key
+    let token = sessionEpoch
+    opening = Task { [weak self, server] in
+      defer { if self?.sessionEpoch == token { self?.opening = nil } }
+      guard self?.sessionEpoch == token else { throw CancellationError() }
+      let result = try await server.call("thread/start", [
+        "sandbox": "read-only", "approvalPolicy": "never", "ephemeral": true,
+        "modelProvider": "openai", "developerInstructions": OperatorClient.rules, "model": choice.id
+      ])
+      guard let id = (result["thread"] as? Packet)?["id"] as? String else {
+        throw BridgeError("No Codex session returned.")
+      }
+      guard let self, self.sessionEpoch == token else {
+        server.discard("thread/unsubscribe", ["threadId": id])
+        throw CancellationError()
+      }
+      self.thread = id
+      return id
+    }
+  }
+
+  func preparedSession() async throws -> String {
+    if let thread { return thread }
+    guard let opening else { throw BridgeError("No Codex session available.") }
+    let token = sessionEpoch
+    let id = try await opening.value
+    guard sessionEpoch == token else { throw CancellationError() }
+    return id
+  }
+
+  private func releaseSession() {
+    sessionEpoch = UUID()
+    opening = nil
     if let thread { server.discard("thread/unsubscribe", ["threadId": thread]) }
     thread = nil
+  }
+
+  func reset() {
+    cancel()
+    releaseSession()
   }
 
   func close() {
@@ -205,21 +250,9 @@ final class OperatorClient {
     guard let selected = VisualModel.select(visualModels, preferred: model) else {
       throw BridgeError("Choose an available visual model in Preferences.")
     }
-    let next = [instructions, selected.id]
-    if thread == nil || next != options {
-      if let thread { server.discard("thread/unsubscribe", ["threadId": thread]) }
-      thread = nil
-      var params: Packet = [
-        "sandbox": "read-only", "approvalPolicy": "never", "ephemeral": true,
-        "modelProvider": "openai", "developerInstructions": Self.rules,
-      ]
-      params["model"] = selected.id
-      let result = try await server.call("thread/start", params)
-      try check(epoch)
-      thread = (result["thread"] as? Packet)?["id"] as? String
-      options = next
-    }
-    guard let id = thread else { throw BridgeError("No Codex session returned.") }
+    prepare(instructions: instructions, model: model)
+    let id = try await preparedSession()
+    try check(epoch)
     do {
       return try await drive(desktop, speech: speech, firstAction: firstAction, status: status) { frame, index in
         let task =

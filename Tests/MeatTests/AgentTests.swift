@@ -237,3 +237,67 @@ extension AgentTests {
     XCTAssertThrowsError(try output.write(contentsOf: Data([10])))
   }
 }
+
+extension AgentTests {
+  @MainActor func testReplacementAndFollowup() async throws {
+    guard ProcessInfo.processInfo.environment["MEATPROXY_CHECK_VISION"] == "1" else {
+      throw XCTSkip("Opt in to test two replies on an isolated screen.")
+    }
+    let scene = TestScreen()
+    let bitmap = NSImage(size: NSSize(width: 512, height: 256), flipped: false) { rect in
+      NSColor.red.setFill()
+      rect.fill()
+      return true
+    }
+    let cg = try XCTUnwrap(bitmap.cgImage(forProposedRect: nil, context: nil, hints: nil))
+    scene.image = try XCTUnwrap(NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [:]))
+    let flow = Flow(screen: scene)
+    defer { flow.shutdown() }
+    flow.signedIn = try await flow.client.connect()
+    flow.canSee = true
+    flow.canAct = true
+    flow.draft = "Remember the word juniper. Reply OK without taking any actions."
+    flow.send()
+    for (request, word) in [("Instead, reply only with the word I asked you to remember. No actions.", "juniper"),
+                            ("Repeat that word in uppercase. No actions.", "JUNIPER")] {
+      flow.draft = request
+      flow.send()
+      for _ in 0..<600 where flow.busy { try await Task.sleep(for: .milliseconds(50)) }
+      XCTAssertFalse(flow.busy)
+      XCTAssertTrue(flow.response.contains(word), flow.response)
+    }
+    XCTAssertTrue(scene.actions.isEmpty)
+  }
+}
+
+extension AgentTests {
+  @MainActor func testPreparedSessionLifetime() async throws {
+    guard ProcessInfo.processInfo.environment["MEATPROXY_CHECK_CODEX"] == "1" else {
+      throw XCTSkip("Opt in to verify temporary session reuse without sending a model turn.")
+    }
+    let flow = Flow(screen: TestScreen())
+    defer { flow.shutdown() }
+    flow.signedIn = try await flow.client.connect()
+    flow.prepareSession()
+    flow.prepareSession()
+    let original = try await flow.client.preparedSession()
+    flow.stop()
+    flow.prepareSession()
+    let reused = try await flow.client.preparedSession()
+    XCTAssertTrue(original == reused)
+    flow.client.prepare(instructions: "Separate configuration for this test", model: "")
+    let changed = try await flow.client.preparedSession()
+    XCTAssertTrue(changed != original)
+    flow.end()
+    flow.prepareSession()
+    let fresh = try await flow.client.preparedSession()
+    XCTAssertTrue(fresh != original && fresh != changed)
+    flow.end()
+    flow.prepareSession()
+    await Task.yield()
+    flow.end()
+    flow.prepareSession()
+    let replacement = try await flow.client.preparedSession()
+    XCTAssertTrue(replacement != fresh)
+  }
+}

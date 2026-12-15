@@ -65,6 +65,7 @@ final class PalettePanel: NSPanel {
     }
 
     @objc func show() {
+        flow.prepareSession()
         flow.mac.rememberFocus()
         settings.orderOut(nil)
         UserDefaults.standard.set(true, forKey: "started")

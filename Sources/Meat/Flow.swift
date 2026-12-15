@@ -61,6 +61,7 @@ struct EscapePair {
     }
     let mac = MacDesktop()
     let client = OperatorClient()
+    private let visualScreen: OperatorScreen
     private let voice = Dictation()
     private var work: Task<Void, Never>?
     private var recording: Task<Void, Never>?
@@ -69,6 +70,7 @@ struct EscapePair {
     private var executedLead: NavigationLead?
     private var earlyLaunch: Task<Void, Never>?
     private var ticket = UUID()
+    private var inFlightRequest: String?
     private var openingTimeout: Task<Void, Never>?
     private var gate = EscapePair()
     @Published var models = [VisualModel]()
@@ -93,7 +95,8 @@ struct EscapePair {
     var canInterrupt: Bool { busy || earlyLaunch != nil }
     var ready: Bool { signedIn && canSee && canAct }
 
-    init() {
+    init(screen: OperatorScreen? = nil) {
+        visualScreen = screen ?? mac
         voice.failure = { [weak self] error in
             self?.silence()
             self?.response = error
@@ -115,6 +118,7 @@ struct EscapePair {
             guard let self, self.listening else { return }
             self.heard = ""
             if let preview = self.preview, preview.phrase == text {
+                self.inFlightRequest = text
                 preview.resolve(text)
                 self.preview = nil
                 self.began = Date()
@@ -163,6 +167,13 @@ struct EscapePair {
         }
     }
 
+    func prepareSession() {
+        guard signedIn, !busy else { return }
+        let prefs = UserDefaults.standard
+        client.prepare(instructions: prefs.string(forKey: "instructions") ?? "",
+                       model: prefs.string(forKey: "model") ?? "")
+    }
+
     func connect(login: Bool = false) {
         guard !checking else { return }
         checking = true
@@ -173,6 +184,7 @@ struct EscapePair {
                 if login { try await client.login() }
                 signedIn = try await client.connect()
                 models = client.visualModels
+                prepareSession()
                 accountInfo = signedIn ? "Connected through Codex" : "Sign in for visual tasks"
             } catch {
                 models = []
@@ -279,7 +291,9 @@ struct EscapePair {
     private func execute(_ text: String, speech: SpeechConfirmation? = nil) {
         if Self.isStop(text) { stop(); return }
         guard !text.isEmpty else { return }
+        let interrupted = busy && preview == nil ? inFlightRequest : nil
         if busy { stop() }
+        inFlightRequest = speech == nil ? text : nil
         mac.clearHighlight()
         elapsed = ""
         began = Date()
@@ -295,6 +309,7 @@ struct EscapePair {
         work = Task { [self] in
             defer {
                 if ticket == current {
+                    inFlightRequest = nil
                     deadline.cancel()
                     if let speech, preview === speech { preview = nil }
                     recordLatency()
@@ -311,19 +326,24 @@ struct EscapePair {
                 let opened = mac.alreadyOpened
                 let remaining = executedLead?.remaining(text) ?? text
                 if remaining.isEmpty { response = "Done"; return }
-                mac.restoreFocus()
-                if speech == nil, let result = try await mac.local(remaining) {
-                    if current == ticket { response = result }
-                    return
+                if visualScreen is MacDesktop {
+                    mac.restoreFocus()
+                    if speech == nil, let result = try await mac.local(remaining) {
+                        if current == ticket { response = result }
+                        return
+                    }
+                    try Task.checkCancellation()
+                    refresh()
                 }
-                try Task.checkCancellation()
-                refresh()
                 guard ready else {
                     response = "Open Settings to connect Codex and allow screen and control access."
                     return
                 }
                 let request = opened.map { "Already opened \($0). Inspect the result and continue without repeating the launch.\nRemaining request: \(remaining)" } ?? remaining
-                let reply = try await client.run(request, desktop: mac,
+                let prompt = interrupted.map {
+                    "Previous request (interrupted, context only): \($0)\nFollow this new request instead: \(request)"
+                } ?? request
+                let reply = try await client.run(prompt, desktop: visualScreen,
                     instructions: prefs.string(forKey: "instructions") ?? "",
                     model: prefs.string(forKey: "model") ?? "",
                     speed: prefs.string(forKey: "speed") ?? "default",
@@ -349,6 +369,7 @@ struct EscapePair {
         work = nil
         mac.clearHighlight()
         client.cancel()
+        inFlightRequest = nil
         clearEarly()
         voice.discard()
         heard = ""
