@@ -125,3 +125,22 @@ extension FlowTests {
         XCTAssertEqual(NavigationLead.app("chrome").feedback, "Open Google Chrome")
     }
 }
+
+extension FlowTests {
+    @MainActor func testEarlyLaunchKeepsResultAtEndpoint() async throws {
+        XCTAssertEqual(NavigationLead.tab.remaining("New tab"), "")
+        XCTAssertEqual(NavigationLead.tab.remaining("New tab and search cats"), "search cats")
+        let voice = Dictation()
+        let flow = Flow(dictation: voice)
+        defer { flow.end() }
+        flow.signedIn = true
+        flow.listening = true
+        flow.mac.alreadyOpened = "Safari"
+        voice.partial("Open Safari and")
+        voice.early(.app("Safari"))
+        guard flow.canInterrupt else { throw XCTSkip("Early launches disabled") }
+        voice.finalText("Open Safari and")
+        for _ in 0..<100 where flow.busy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(flow.response, "Open Safari")
+    }
+}

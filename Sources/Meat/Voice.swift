@@ -53,6 +53,8 @@ enum NavigationLead: Equatable {
     }
 
     func remaining(_ text: String) -> String {
+        if let (only, tail) = Self.split(text + " and"), tail.isEmpty,
+           only.command.caseInsensitiveCompare(command) == .orderedSame { return "" }
         guard let (lead, tail) = Self.split(text),
               command.caseInsensitiveCompare(lead.command) == .orderedSame else { return text }
         if case .app = self {

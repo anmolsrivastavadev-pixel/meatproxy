@@ -381,7 +381,7 @@ struct EscapePair {
                 try Task.checkCancellation()
                 let opened = mac.alreadyOpened
                 let remaining = executedLead?.remaining(text) ?? text
-                if remaining.isEmpty { response = "Done"; return }
+                if remaining.isEmpty, let executedLead { response = executedLead.feedback; return }
                 if visualScreen is MacDesktop {
                     mac.restoreFocus()
                     if speech == nil, let result = try await mac.local(remaining, typed: typed) {
