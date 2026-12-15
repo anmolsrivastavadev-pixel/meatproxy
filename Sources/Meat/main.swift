@@ -3,6 +3,24 @@ import SwiftUI
 import Carbon.HIToolbox
 
 final class PalettePanel: NSPanel {
+    static let editCommands = [("Cut","x","cut:"),("Copy","c","copy:"),("Paste","v","paste:"),
+                                       ("Select All","a","selectAll:"),("Undo","z","undo:")]
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+           let editor = firstResponder as? NSTextView,
+           let command = Self.editCommands.first(where: { $0.1 == event.charactersIgnoringModifiers }),
+           editor.tryToPerform(NSSelectorFromString(command.2), with: self) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    static func placement(size: CGSize, visible: CGRect) -> CGRect {
+        CGRect(origin: CGPoint(x: visible.midX - size.width * 0.5, y: visible.minY + 26),
+               size: size).integral
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -14,6 +32,7 @@ final class PalettePanel: NSPanel {
     }
     let flow = Flow()
     private var palette: PalettePanel!
+    private var requestedSize = CGSize(width: 490, height: 66)
     private var settings: NSWindow!
     private var tray: NSStatusItem!
     private var key: EventHotKeyRef?
@@ -68,8 +87,13 @@ final class PalettePanel: NSPanel {
 
     private func place(_ size: CGSize) {
         guard let area = NSScreen.screens.first?.visibleFrame, size.width > 0, size.height > 0 else { return }
-        palette.setFrame(NSRect(x: area.midX - size.width / 2,y: area.minY + 24,
-                                 width: size.width,height: size.height).integral, display: true)
+        requestedSize = size
+        palette.setFrame(PalettePanel.placement(size: size, visible: area), display: true)
+        palette.invalidateShadow()
+    }
+
+    @objc private func displayChanged(_ notification: Notification) {
+        place(requestedSize)
     }
 
     @objc func show() {
@@ -79,7 +103,7 @@ final class PalettePanel: NSPanel {
         UserDefaults.standard.set(true, forKey: "started")
         flow.mac.restoreFocus()
         flow.small = false
-        place(palette.frame.size)
+        place(requestedSize)
         palette.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { NotificationCenter.default.post(name: .activateInput, object: nil) }
     }
@@ -124,8 +148,7 @@ final class PalettePanel: NSPanel {
         root.addItem(NSMenuItem())
         root.items[0].submenu = menu
         let edit = NSMenu(title: "Edit")
-        for (name, code, selector) in [("Cut","x","cut:"),("Copy","c","copy:"),("Paste","v","paste:"),
-                                       ("Select All","a","selectAll:"),("Undo","z","undo:")] {
+        for (name, code, selector) in PalettePanel.editCommands {
             edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: code)
         }
         root.addItem(NSMenuItem())
@@ -173,6 +196,8 @@ final class PalettePanel: NSPanel {
             }
             return event
         }) { listeners.append(local) }
+        NotificationCenter.default.addObserver(self, selector: #selector(displayChanged(_:)),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(finish),
             name: NSWorkspace.screensDidSleepNotification, object: nil)
     }
