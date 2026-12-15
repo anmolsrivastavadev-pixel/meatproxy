@@ -22,6 +22,17 @@ import XCTest
 }
 
 final class RecoveryTests: XCTestCase {
+    @MainActor func testMalformedLookupRecoversWithoutExecuting() async throws {
+        let screen = ScriptedScreen()
+        _ = try await OperatorClient().drive(screen, status: { _ in }) { snapshot, turn in
+            if turn == 0 { return DesktopPlan(actions: [.init(op: "open", text: "  Safari  ")], message: "") }
+            XCTAssertTrue(snapshot.feedback.contains("unavailable"))
+            return DesktopPlan(actions: [], message: "Recovered")
+        }
+        XCTAssertTrue(screen.steps.isEmpty)
+        XCTAssertEqual(screen.captures, 2)
+    }
+
     @MainActor func testDelayedPaintUsesFreshFrameBeforeCallingPlanner() async throws {
         let screen = ScriptedScreen()
         screen.changedAt = 3

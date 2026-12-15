@@ -112,7 +112,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.0"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.1"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -319,14 +319,23 @@ final class OperatorClient {
       if turn == 0 { firstAction() }
       let actions = batch.actions
       if actions.isEmpty { return batch.message }
-      try batch.validate(in: frame)
+      let missingTarget: Bool
+      if actions.count == 1, actions[0].op == "open", let name = actions[0].text,
+         QuickCommand.validLaunchRequest(name), !QuickCommand.validAppName(name) {
+        missingTarget = true
+      } else {
+        try batch.validate(in: frame)
+        missingTarget = false
+      }
       let passive = actions.allSatisfy { $0.isPassive }
       idle = passive ? idle + 1 : 0
       guard idle <= 6 else { throw BridgeError("No visible progress after waiting.") }
 
       var completed = 0
       var issue: String?
-      if !passive && actions == blocked {
+      if missingTarget {
+        issue = "App unavailable. Look for an installed alternative."
+      } else if !passive && actions == blocked {
         issue = "Skipped duplicate actions on an unchanged screen."
       } else {
         status(batch.message)

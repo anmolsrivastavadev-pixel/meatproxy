@@ -5,6 +5,7 @@ import XCTest
 // An isolated browser for exercising the real planner without sending a real
 // desktop or typing into the user's browser. Only a valid submission navigates.
 @MainActor private final class BrowserScene: OperatorScreen {
+    var racer = false
     private(set) var app = "Finder"
     private(set) var address = ""
     private(set) var loaded = false
@@ -15,7 +16,7 @@ import XCTest
 
     func capture() async throws -> Snapshot {
         let bounds = CGRect(x: 0, y: 0, width: 960, height: 600)
-        let page = loaded ? "Monkeytype | Typing test" : "Start Page"
+        let page = loaded ? (racer ? "TypeRacer" : "Monkeytype | Typing test") : "Start Page"
         let title = app == "Finder" ? "Finder" : page
         let field = editing ? address + "|" : address
         let image = NSImage(size: bounds.size, flipped: true) { rect in
@@ -48,7 +49,8 @@ import XCTest
         case "type" where editing: address = step.text ?? ""
         case "key" where step.key == "return" && editing:
             let url = URL(string: address.contains("://") ? address : "https://" + address)
-            guard let host = url?.host, ["monkeytype.com", "www.monkeytype.com"].contains(host) else {
+            let hosts = racer ? ["play.typeracer.com", "typeracer.com", "www.typeracer.com"] : ["monkeytype.com", "www.monkeytype.com"]
+            guard let host = url?.host, hosts.contains(host) else {
                 throw Unexpected.action(step)
             }
             loaded = true
@@ -64,10 +66,17 @@ final class BrowserSceneTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["MEATPROXY_CHECK_VISION"] == "1" else {
             throw XCTSkip("Opt in to send a synthetic browser to Codex.")
         }
+        for racer in [true, false] {
+            try await checkSite(racer: racer)
+        }
+    }
+
+    @MainActor private func checkSite(racer: Bool) async throws {
         let client = OperatorClient()
         let scene = BrowserScene()
+        scene.racer = racer
         defer { client.close(); print("Browser sequence", scene.events) }
-        let response = try await client.run("Open Monkeytype in Safari", desktop: scene,
+        let response = try await client.run(racer ? "Open Type Racer in Safari" : "Open Monkeytype in Safari", desktop: scene,
             instructions: "", model: "", speed: "default", status: { _ in })
         XCTAssertTrue(scene.loaded)
         XCTAssertTrue(scene.verified)

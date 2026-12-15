@@ -61,11 +61,16 @@ enum QuickCommand: Equatable {
     case open(String), search(String?, String), scroll(Int), locate(String, click: Bool)
 
     // The shortcut vocabulary is smaller than the set of installed apps.
+    // Keep a failed lookup recoverable without interpreting paths or URLs as app names.
+    static func validLaunchRequest(_ name: String) -> Bool {
+        (1...70).contains(name.count) && !name.contains("/") && !name.contains(":") &&
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != "terminal"
+    }
+
     static func validAppName(_ name: String) -> Bool {
-        (1...70).contains(name.count) && !name.hasPrefix(".") &&
+        validLaunchRequest(name) && !name.hasPrefix(".") &&
         name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
-        name.rangeOfCharacter(from: CharacterSet(charactersIn: "/:").union(.controlCharacters)) == nil &&
-        name.lowercased() != "terminal"
+        name.rangeOfCharacter(from: .controlCharacters) == nil
     }
 
     static let aliases = [
