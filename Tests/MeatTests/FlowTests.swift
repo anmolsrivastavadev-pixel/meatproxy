@@ -8,7 +8,8 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(gate.press(1))
         XCTAssertFalse(gate.press(2.1))
         XCTAssertTrue(gate.press(2.3))
-        XCTAssertFalse(gate.press(2.4))
+        XCTAssertTrue(gate.press(2.4))
+        XCTAssertFalse(gate.press(3.5))
     }
 
     @MainActor func testRequestDeadlineFollowsProgressAndCancellation() async throws {

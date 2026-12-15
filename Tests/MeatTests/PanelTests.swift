@@ -3,12 +3,18 @@ import XCTest
 @testable import Meat
 
 private final class StubPanels: PanelProvider {
+    let streamed = XCTestExpectation(description: "First panel rendered")
+    let finished = XCTestExpectation(description: "Late response returned")
+    private let gate = AsyncStream<Void>.makeStream()
+    func finish() { gate.continuation.finish() }
     var requests: [String] = []
     @MainActor func panels(_ prompt: String, receive: @escaping (String) -> Void) async throws -> String {
         requests.append(prompt)
         let row = #"{"kind":"text","items":["first"]}"#
         receive(row+"\n")
-        try await Task.sleep(for:.milliseconds(80))
+        streamed.fulfill()
+        for await _ in gate.stream {}
+        defer { finished.fulfill() }
         return row+"\n"+row
     }
 }
@@ -56,10 +62,11 @@ final class PanelTests: XCTestCase {
         board.act(.generate,text:"Explain waves")
         XCTAssertTrue(provider.requests.isEmpty)
         board.confirm()
-        for _ in 0..<20 where board.tiles.isEmpty { try await Task.sleep(for:.milliseconds(5)) }
+        await fulfillment(of: [provider.streamed], timeout: 5)
         XCTAssertEqual(board.tiles.count,1)
         board.clear()
-        try await Task.sleep(for:.milliseconds(120))
+        provider.finish()
+        await fulfillment(of: [provider.finished], timeout: 5)
         XCTAssertTrue(board.tiles.isEmpty)
         XCTAssertFalse(board.loading)
     }

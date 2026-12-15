@@ -2,14 +2,11 @@ import AppKit
 import SwiftUI
 
 struct EscapePair {
-    private var first: TimeInterval?
+    private var previous: TimeInterval?
     mutating func press(_ now: TimeInterval) -> Bool {
-        if let first, now - first < 1, now >= first {
-            self.first = nil
-            return true
-        }
-        first = now
-        return false
+        defer { previous = now }
+        guard let previous else { return false }
+        return (0..<1).contains(now - previous)
     }
 }
 
@@ -405,6 +402,17 @@ struct EscapePair {
         yieldBar(false)
         elapsed = ""
         response = "Stopped"
+    }
+
+    func handleGlobalInput(_ event: NSEvent) {
+        guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != MacDesktop.inputTag else { return }
+        if event.type == .keyDown && event.keyCode == 53 {
+            escape(at: event.timestamp)
+        } else if canInterrupt {
+            if event.type == .mouseMoved && abs(event.deltaX) + abs(event.deltaY) < 2 { return }
+            stop()
+            response = "You took control."
+        }
     }
 
     func escape(at time: TimeInterval) {

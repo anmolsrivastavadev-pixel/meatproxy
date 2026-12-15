@@ -183,19 +183,11 @@ final class PalettePanel: NSPanel {
     private func monitor() {
         let mask: NSEvent.EventTypeMask = [.keyDown,.mouseMoved,.leftMouseDragged,.leftMouseDown,.rightMouseDown,.scrollWheel]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
-            guard let self, palette.isVisible,
-                  event.cgEvent?.getIntegerValueField(.eventSourceUserData) != 0x4D505859 else { return }
-            if event.type == .keyDown && event.keyCode == 53 && !event.isARepeat {
-                flow.escape(at: event.timestamp)
-            } else if flow.canInterrupt {
-                if event.type == .mouseMoved && abs(event.deltaX) + abs(event.deltaY) < 2 { return }
-                flow.stop()
-                flow.response = "You took control"
-            }
+            if let self, palette.isVisible { flow.handleGlobalInput(event) }
         }) { listeners.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
             if let self, palette.isVisible, event.keyCode == 53 {
-                if !event.isARepeat { flow.escape(at: event.timestamp) }
+                flow.escape(at: event.timestamp)
                 return nil
             }
             return event

@@ -175,6 +175,7 @@ enum QuickCommand: Equatable {
 }
 
 @MainActor final class MacDesktop {
+    nonisolated static let inputTag: Int64 = 0x4D505859
     var slow = false
     var passPointer: (Bool) -> Void = { _ in }
     func clearHighlight() { markers.forEach { $0.orderOut(nil) }; markers.removeAll() }
@@ -364,7 +365,7 @@ enum QuickCommand: Equatable {
     }
 
     private func send(_ event: CGEvent?) {
-        event?.setIntegerValueField(.eventSourceUserData, value: 0x4D505859)
+        event?.setIntegerValueField(.eventSourceUserData, value: MacDesktop.inputTag)
         event?.post(tap: .cghidEventTap)
     }
 
