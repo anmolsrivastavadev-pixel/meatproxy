@@ -60,7 +60,7 @@ final class PalettePanel: NSPanel {
         palette.contentView = bar
 
         settings = NSWindow(contentViewController: NSHostingController(rootView: Console(flow: flow,
-            open: { [weak self] in self?.show() }, restart: { [weak self] in self?.relaunch() })))
+            open: { [weak self] in self?.presentBar() }, restart: { [weak self] in self?.relaunch() })))
         settings.title = "meatproxy"
         settings.styleMask = [.titled,.closable]
         settings.isReleasedWhenClosed = false
@@ -81,7 +81,7 @@ final class PalettePanel: NSPanel {
         monitor()
         flow.connect()
         if flow.canSee && flow.canAct && UserDefaults.standard.bool(forKey: "started") {
-            show()
+            presentBar()
         } else { preferences() }
     }
 
@@ -97,6 +97,10 @@ final class PalettePanel: NSPanel {
     }
 
     @objc func show() {
+        if flow.signedIn { presentBar() } else { preferences() }
+    }
+
+    private func presentBar() {
         flow.prepareSession()
         flow.mac.rememberFocus()
         settings.orderOut(nil)
@@ -203,7 +207,7 @@ final class PalettePanel: NSPanel {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !settings.isVisible { show() }
+        show()
         return true
     }
     func applicationWillTerminate(_ notification: Notification) {

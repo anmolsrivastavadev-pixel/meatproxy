@@ -207,10 +207,25 @@ struct Console: View {
             Spacer(minLength: 0)
             Text("Actions run automatically. Visual tasks send screenshots to Codex. With early planning on, this can include unfinished speech during pauses. Move the mouse to interrupt or press Esc twice to end.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(action: { if custom { custom = false } else { open() } }) {
-                Text(custom ? "Done" : "Open meatproxy  →").fontWeight(.semibold)
-                    .frame(maxWidth: .infinity).padding(.vertical, 6)
-            }.controlSize(.large).buttonStyle(.borderedProminent).tint(.blue)
+            Button {
+                if custom { custom = false }
+                else if flow.signedIn { open() }
+                else { flow.connect(login: true) }
+            } label: {
+                HStack(spacing: 8) {
+                    if flow.checking { ProgressView().controlSize(.small) }
+                    if custom { Text("Done") }
+                    else if flow.checking { Text("Connecting…") }
+                    else {
+                        Text(flow.signedIn ? "Open meatproxy" : "Sign in with ChatGPT")
+                        Image(systemName: "arrow.right")
+                    }
+                }
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 31)
+            }
+            .disabled(flow.checking)
+            .controlSize(.large).buttonStyle(.borderedProminent).tint(.blue)
         }.padding(26).frame(width: 480,height: 635)
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             if NSApp.windows.contains(where: { $0.title == "meatproxy" && $0.isVisible }) { flow.refresh() }
