@@ -81,20 +81,38 @@ enum PanelIntent: Equatable {
             if ["resume","resume timer","continue timer"].contains(s) { return .resume }
             if ["reset","restart timer","reset timer"].contains(s) { return .reset }
         }
-        if let match = s.firstMatch(of: #/(?:^| )(\d{1,5})[ -]?(hour|hr|minute|min|second|sec|h|m|s)s?\b/#),
-           let n = Int(match.1), n > 0 {
-            let seconds = n * (match.2.first == "h" ? 3600 : match.2.first == "m" ? 60 : 1)
-            guard seconds <= 86400 else { return nil }
-            if active == .timer && s.hasPrefix("add ") { return .adjust(seconds) }
-            if s.contains("timer") || active == .timer && s.hasPrefix("make it ") { return .clock(seconds) }
+        // Explicit UI requests go through the text-only review even when their
+        // subject is also the name of a local panel.
+        if s.hasPrefix("ui ") { return .generate }
+        if let clock = timerIntent(s, active: active == .timer) { return clock }
+        if s == "calculator" || s.wholeMatch(of: #/(?:build|show|create|make)(?: me)?(?: a| the)? calculator/#) != nil {
+            return .local(.calculator)
         }
-        if s == "calculator" || s.hasSuffix(" calculator") && ["build","show","create","make"].contains(String(s.prefix(while: { !$0.isWhitespace }))) { return .local(.calculator) }
         if ["control my mac","mac controls","show controls","control centre","control center"].contains(s) { return .local(.controls) }
-        if s.contains("mac") && s.contains("performance") || ["system monitor","system performance","show cpu usage","system dashboard"].contains(s) { return .local(.performance) }
-        if ["ui ","explain ","compare ","build a dashboard","show a chart","make a checklist","create a checklist"].contains(where:s.hasPrefix) { return .generate }
+        if ["system monitor","system performance","show cpu usage","system dashboard"].contains(s)
+            || s.wholeMatch(of: #/(?:show (?:me )?)?(?:my |the )?mac(?:['’]s)? performance(?: panel)?/#) != nil {
+            return .local(.performance)
+        }
+        if s.hasPrefix("compare ") || s.hasPrefix("explain ") {
+            let desktop = #/\b(?:screen|tabs?|windows?|selected|selection|highlighted|visible|on-screen|open documents?)\b/#
+            return s.contains(desktop) ? nil : .generate
+        }
+        if ["build a dashboard","show a chart","make a checklist","create a checklist"].contains(where:s.hasPrefix) { return .generate }
         if let active, ![.timer,.calculator,.performance,.controls].contains(active),
            ["add ","change ","make it ","show it ","turn it ","expand "].contains(where:s.hasPrefix) { return .generate }
         return nil
+    }
+
+    private static func timerIntent(_ command: String, active: Bool) -> Self? {
+        guard let span = command.firstMatch(of: #/\b([0-9]{1,5})[ -]?(hour|hr|minute|min|second|sec|h|m|s)s?\b/#),
+              let amount = Int(span.1), amount > 0 else { return nil }
+        let seconds = amount * (span.2.first == "h" ? 3600 : span.2.first == "m" ? 60 : 1)
+        guard seconds <= 86400 else { return nil }
+        let request = command.replacingCharacters(in: span.range, with: "#")
+        if active && ["add #", "add # to the timer"].contains(request) { return .adjust(seconds) }
+        if active && request == "make it #" { return .clock(seconds) }
+        let pattern = #/(?:please )?(?:(?:set|create|start|make)(?: me)? )?(?:(?:a|the) )?(?:# timer|timer (?:for )?#)/#
+        return request.wholeMatch(of: pattern) == nil ? nil : .clock(seconds)
     }
 }
 

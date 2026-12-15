@@ -37,6 +37,7 @@ extension SubmittedCommandTests {
     }
 
     private func describe(_ command: String, typed: Bool) -> String {
+        XCTAssertNil(PanelIntent.route(command, active: nil), command)
         let result: String
         switch Shortcut.parse(command, typed: typed) {
         case .tab: result = NavigationLead.tab.feedback
