@@ -37,10 +37,12 @@ struct EscapePair {
     @Published var listening = false
     @Published var small = false
     @Published var shortcut = "⌃ Space"
+    @Published var elapsed = ""
     @Published var began = Date()
     var showSetup: () -> Void = {}
     var hideBar: () -> Void = {}
     var yieldBar: (Bool) -> Void = { _ in }
+    var canInterrupt: Bool { busy || earlyLaunch != nil }
     var ready: Bool { signedIn && canSee && canAct }
 
     init() {
@@ -48,11 +50,15 @@ struct EscapePair {
             self?.silence()
             self?.response = error
         }
+        voice.incomplete = { [weak self] in
+            self?.clearEarly()
+            self?.response = "Incomplete sentence. Please repeat the command."
+        }
         voice.partial = { [weak self] text in self?.heard = text }
         voice.finalText = { [weak self] text in
             guard let self, self.listening else { return }
             self.heard = ""
-            if !self.busy || Self.isStop(text) { self.execute(text) }
+            self.execute(Self.corrected(text))
         }
         voice.early = { [weak self] name in
             guard let self, !self.busy, self.listening, self.earlyLaunch == nil,
@@ -137,13 +143,24 @@ struct EscapePair {
     }
 
     static func isStop(_ input: String) -> Bool {
-        ["stop","cancel","ferma","basta","annulla"].contains(input.lowercased()
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)))
+        let words = input.lowercased().split(whereSeparator: { $0.isWhitespace || $0.isPunctuation })
+        let stopWords: Set<Substring> = ["stop","cancel","ferma","basta","annulla","abort","interrompi","fermati"]
+        return (words.count == 1 || words.dropLast().last == "no") && stopWords.contains(words.last ?? "")
+    }
+
+    static func corrected(_ raw: String) -> String {
+        let tokens = raw.split(whereSeparator: { $0.isWhitespace || $0 == "," })
+        guard let verb = tokens.first?.lowercased(), ["open","launch","apri"].contains(verb),
+              let i = tokens.lastIndex(where: { ["actually","instead","anzi","invece","no"].contains($0.lowercased()) }),
+              i+1 < tokens.count else { return raw }
+        let replacement = tokens[(i+1)...].joined(separator: " ")
+        if QuickCommand.parse(replacement) != nil || Shortcut.parse(replacement) != nil { return replacement }
+        return verb + " " + replacement
     }
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !busy || Self.isStop(text) else { return }
+        guard !text.isEmpty else { return }
         draft = ""
         heard = ""
         voice.discard()
@@ -153,7 +170,10 @@ struct EscapePair {
 
     private func execute(_ text: String) {
         if Self.isStop(text) { stop(); return }
-        guard !busy, !text.isEmpty else { return }
+        guard !text.isEmpty else { return }
+        if busy { stop() }
+        mac.clearHighlight()
+        elapsed = ""
         began = Date()
         busy = true
         response = ""
@@ -166,6 +186,7 @@ struct EscapePair {
         work = Task { [self] in
             defer {
                 if ticket == current {
+                    elapsed = String(format: "%.2f s", Date().timeIntervalSince(began))
                     busy = false
                     phase = ""
                     yieldBar(false)
@@ -204,6 +225,7 @@ struct EscapePair {
         ticket = UUID()
         work?.cancel()
         work = nil
+        mac.clearHighlight()
         client.cancel()
         clearEarly()
         voice.discard()
@@ -211,13 +233,14 @@ struct EscapePair {
         busy = false
         phase = ""
         yieldBar(false)
+        elapsed = ""
         response = "Stopped"
     }
 
     func escape(at time: TimeInterval) {
         if gate.press(time) { end() }
-        else if busy { stop() }
-        else { response = "Press Esc again to close" }
+        else if canInterrupt || !heard.isEmpty { stop() }
+        else { response = ""; mac.clearHighlight() }
     }
 
     func end() {

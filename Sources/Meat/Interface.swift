@@ -36,7 +36,7 @@ struct Strip: View {
     let resize: (CGSize) -> Void
     private var hasText: Bool { !flow.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var message: String {
-        flow.busy ? flow.phase : !flow.heard.isEmpty ? flow.heard : flow.response
+        !flow.heard.isEmpty ? flow.heard : flow.busy ? flow.phase : flow.response
     }
     private func submit() {
         typing = false
@@ -46,54 +46,65 @@ struct Strip: View {
     var body: some View {
         VStack(spacing: 8) {
             if !message.isEmpty && !flow.small {
-                HStack(alignment: .top, spacing: 10) {
-                    if flow.busy { ProgressView().controlSize(.small) }
-                    Text(message).textSelection(.enabled).lineLimit(7).frame(maxWidth: .infinity, alignment: .leading)
-                    if flow.busy {
-                        Text(flow.began, style: .timer).monospacedDigit().foregroundStyle(.secondary)
-                    } else if flow.heard.isEmpty {
-                        Pad(symbol: "xmark", name: "Dismiss") { flow.response = "" }.frame(width: 18,height: 18)
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        if flow.busy { ProgressView().controlSize(.small) }
+                        else { Image(systemName: "waveform.circle.fill").foregroundStyle(.blue) }
+                        Text(!flow.heard.isEmpty ? "Listening" : flow.busy ? flow.phase : "meatproxy")
+                            .font(.headline).lineLimit(1)
+                        Spacer()
+                        if flow.busy { Text(flow.began, style: .timer).monospacedDigit().fixedSize() }
+                        else if flow.heard.isEmpty {
+                            Text(flow.elapsed).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Pad(symbol: "xmark", name: "Dismiss") {
+                                flow.response = ""
+                                flow.mac.clearHighlight()
+                            }.frame(width: 18,height: 18)
+                        }
                     }
-                }.padding(14).frame(width: 482).glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    if !flow.heard.isEmpty || !flow.response.isEmpty {
+                        Text(flow.heard.isEmpty ? flow.response : flow.heard)
+                            .font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
+                            .lineLimit(9).fixedSize(horizontal: false, vertical: true)
+                    }
+                }.padding(16).frame(width: 448, alignment: .leading)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 22))
             }
             HStack(spacing: 8) {
                 if flow.small {
-                    Pad(symbol: "arrow.up.left.and.arrow.down.right", name: "Expand") {
+                    Pad(symbol: "chevron.up", name: "Expand") {
                         flow.small = false
                         typing = true
                     }.frame(width: 36,height: 38)
                 } else {
-                    Pad(symbol: "waveform", name: "Options") { menu.toggle() }
+                    Pad(symbol: "chevron.down", name: "Options") { menu.toggle() }
                         .frame(width: 36,height: 38)
                         .popover(isPresented: $menu) {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("meatproxy").bold()
-                                Button("Settings & access") { menu = false; flow.showSetup() }
-                                Button("Compact mode") { menu = false; flow.small = true }
+                                Button("Preferences & Permissions…") { menu = false; flow.showSetup() }
+                                Button("Minimize") { menu = false; flow.small = true }
                                 Button("End session") { menu = false; flow.end() }
                                 Button("Quit meatproxy") { NSApp.terminate(nil) }
                             }.buttonStyle(.plain).padding()
                         }
-                    TextField(flow.listening ? "Listening…" : "What should I do?", text: $flow.draft)
-                        .font(.system(size: 18)).textFieldStyle(.plain)
+                    TextField(flow.listening ? "Speak or type" : "Control your Mac", text: $flow.draft)
+                        .font(.system(size: 19)).textFieldStyle(.plain)
                         .focused($typing).onSubmit(submit)
                 }
-                if flow.busy {
-                    Pad(symbol: "stop.fill", name: "Stop", tinted: true) { flow.stop() }
-                        .frame(width: 38,height: 38).background(.red, in: Circle())
-                } else if hasText && !flow.small {
+                if hasText && !flow.small {
                     Pad(symbol: "arrow.up", name: "Send", tinted: true, tap: submit)
-                        .frame(width: 38,height: 38).background(Color.indigo, in: Circle())
+                        .frame(width: 38,height: 38).background(Color.blue, in: Circle())
                 } else {
                     Pad(symbol: flow.listening ? "waveform" : "mic.fill",
                         name: flow.listening ? "Stop listening" : "Start listening", tinted: flow.listening) {
                         flow.toggleMic()
                     }.frame(width: 38,height: 38)
-                     .background(flow.listening ? Color.indigo : Color.secondary.opacity(0.14), in: Circle())
+                     .background(flow.listening ? Color.blue : Color.secondary.opacity(0.14), in: Circle())
                 }
             }.padding(10).frame(width: flow.small ? 106 : 482)
                 .glassEffect(.regular, in: .capsule)
-        }.padding(4).fixedSize()
+        }.padding(3).fixedSize()
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: resize)
         .onReceive(NotificationCenter.default.publisher(for: .activateInput)) { _ in typing = true }
     }
@@ -116,19 +127,19 @@ struct Console: View {
     @AppStorage("model") private var model = ""
     var body: some View {
         VStack(spacing: 18) {
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64,height: 64)
-                VStack(alignment: .leading) {
-                    Text("meatproxy").font(.system(size: 28, weight: .bold, design: .rounded))
-                    Text("Control your Mac by voice or text").foregroundStyle(.secondary)
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 6) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 92,height: 92)
+                    Text(custom ? "Preferences" : "meatproxy").font(.system(size: 32, weight: .bold, design: .rounded))
+                    if !custom { Text("Control your Mac with voice or text.").font(.title3).foregroundStyle(.secondary) }
+                }.frame(maxWidth: .infinity)
+                HStack {
+                    Pad(symbol: custom ? "chevron.left" : "slider.horizontal.3", name: custom ? "Setup" : "Preferences") {
+                        custom.toggle()
+                    }.frame(width: 36,height: 36).glassEffect(.regular, in: .circle)
+                    Text(flow.shortcut).font(.body.monospaced()).padding(8).background(.quaternary, in: Capsule())
                 }
-                Spacer()
-                Text(flow.shortcut).font(.body.monospaced()).padding(8).background(.quaternary, in: Capsule())
             }
-            Picker("Section", selection: $custom) {
-                Text("Setup").tag(false)
-                Text("Preferences").tag(true)
-            }.pickerStyle(.segmented).labelsHidden()
             if custom {
                 Form {
                     Picker("Dictation", selection: $language) {
@@ -158,23 +169,27 @@ struct Console: View {
                     Divider()
                     row("Accessibility", "Click, type and scroll", flow.canAct, "Allow") { flow.request(false) }
                 }.padding(18).background(.background.secondary, in: .rect(cornerRadius: 20))
+                if !flow.canSee || !flow.canAct {
                 HStack {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
                     Spacer()
                     Button("Refresh") { flow.refresh(); flow.connect() }
-                    Button("Restart app", action: restart)
+                    Button("Restart meatproxy", action: restart)
                 }
                 Text("If a checkmark is missing, remove the previous entry in Privacy & Security, add this copy and restart.")
                     .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Label("Screen recording and control enabled", systemImage: "checkmark.shield").foregroundStyle(.green)
+                }
             }
             Spacer(minLength: 0)
             Text("Actions run automatically. Visual tasks send screenshots to Codex. Move the mouse to interrupt or press Esc twice to end.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(action: open) {
-                Text(flow.ready ? "Open meatproxy" : "Open command bar").fontWeight(.semibold)
+            Button(action: { if custom { custom = false } else { open() } }) {
+                Text(custom ? "Done" : "Open meatproxy  →").fontWeight(.semibold)
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
-            }.controlSize(.large).buttonStyle(.borderedProminent).tint(.indigo)
-        }.padding(26).frame(width: 500,height: 590)
+            }.controlSize(.large).buttonStyle(.borderedProminent).tint(.blue)
+        }.padding(26).frame(width: 480,height: 635)
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             if NSApp.windows.contains(where: { $0.title == "meatproxy" && $0.isVisible }) { flow.refresh() }
         }
@@ -182,6 +197,8 @@ struct Console: View {
     private func row(_ title: String, _ detail: String, _ ok: Bool, _ label: String,
                      action: @escaping () -> Void) -> some View {
         HStack {
+            Image(systemName: title == "ChatGPT" ? "person.crop.circle" : title == "Accessibility" ? "cursorarrow.motionlines" : "macwindow")
+                .font(.title2).foregroundStyle(.secondary).frame(width: 30)
             VStack(alignment: .leading,spacing: 3) {
                 Text(title).bold()
                 Text(detail).foregroundStyle(.secondary).font(.callout).lineLimit(3).help(detail)

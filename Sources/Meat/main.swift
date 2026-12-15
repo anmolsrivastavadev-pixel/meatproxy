@@ -41,9 +41,10 @@ final class PalettePanel: NSPanel {
 
         flow.hideBar = { [weak self] in self?.palette.orderOut(nil) }
         flow.showSetup = { [weak self] in self?.preferences() }
+        flow.mac.passPointer = { [weak self] enabled in self?.palette.ignoresMouseEvents = enabled }
         flow.yieldBar = { [weak self] working in
             guard let self else { return }
-            palette.ignoresMouseEvents = working
+            if !working { palette.ignoresMouseEvents = false }
             if working {
                 palette.makeFirstResponder(nil)
                 palette.resignKey()
@@ -150,7 +151,11 @@ final class PalettePanel: NSPanel {
                   event.cgEvent?.getIntegerValueField(.eventSourceUserData) != 0x4D505859 else { return }
             if event.type == .keyDown && event.keyCode == 53 && !event.isARepeat {
                 flow.escape(at: event.timestamp)
-            } else if flow.busy { flow.stop() }
+            } else if flow.canInterrupt {
+                if event.type == .mouseMoved && abs(event.deltaX) + abs(event.deltaY) < 2 { return }
+                flow.stop()
+                flow.response = "You took control"
+            }
         }) { listeners.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
             if let self, palette.isVisible, event.keyCode == 53 {

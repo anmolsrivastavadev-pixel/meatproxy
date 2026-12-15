@@ -52,7 +52,8 @@ struct PhraseWindow {
 
     mutating func firstApp() -> String? {
         let parts = tokens
-        guard !launched, let verb = parts.first?.lowercased(), ["open", "launch", "apri"].contains(verb),
+        guard !parts.contains(where: { ["actually","instead","no","not","wait","non","anzi","invece"].contains($0.lowercased()) }),
+              !launched, let verb = parts.first?.lowercased(), ["open", "launch", "apri"].contains(verb),
               let split = parts.firstIndex(where: { $0.lowercased() == (verb == "apri" ? "e" : "and") }),
               (2...5).contains(split), parts.count > split + 1 else { return nil }
         launched = true
@@ -63,13 +64,17 @@ struct PhraseWindow {
         guard !text.isEmpty else { return nil }
         let dangling = ["open", "launch", "apri", "and", "then", "e", "poi", "per", "for", "the", "to",
                         "a", "in", "on", "il", "la", "di", "search", "cerca", "type", "scrivi"]
-        let unfinished = dangling.contains(tokens.last?.lowercased() ?? "")
+        let tail = tokens.last?.lowercased() ?? ""
+        let pending = dangling + ["then", "but", "with", "into", "actually", "instead", "no", "click", "scroll", "find", "show", "go", "scorri", "clicca", "anzi", "con", "una"]
+        let unfinished = pending.contains(tail) && Shortcut.parse(text) == nil
+        let short = Shortcut.parse(text) != nil || ["scroll","scorri"].contains(tokens.first?.lowercased() ?? "")
+        let pause = short ? 0.38 : 0.75
         let quiet = now - sound
         let stable = now - changed
         if unfinished {
             guard stable >= 6 else { return nil }
         } else {
-            guard stable >= 0.45, quiet >= 0.75 || stable >= 2.5 else { return nil }
+            guard stable >= min(0.45, pause), quiet >= pause || stable >= 2.5 else { return nil }
         }
         let result = unfinished ? "" : text
         consumedWords = max(consumedWords, segmentWords)
@@ -88,6 +93,7 @@ private enum Wire: Codable {
 @MainActor final class Dictation {
     var partial: (String) -> Void = { _ in }
     var finalText: (String) -> Void = { _ in }
+    var incomplete: () -> Void = {}
     var early: (String) -> Void = { _ in }
     var failure: (String) -> Void = { _ in }
 
@@ -146,6 +152,7 @@ private enum Wire: Codable {
                     return
                 }
                 if let command = self.window.take(at: now) {
+                    if command.isEmpty && !self.ignoring { self.incomplete() }
                     let shouldSubmit = !self.ignoring && !command.isEmpty
                     self.ignoring = false
                     self.partial("")

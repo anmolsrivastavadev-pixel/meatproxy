@@ -50,13 +50,13 @@ enum QuickCommand: Equatable {
         if let fields = match(#"^(?:(?:open|launch|apri) (.+?) (?:and|e) )?(?:search(?: google)? for|google|cerca(?: su google)?) (.+)$"#) {
             return .search(fields[0].isEmpty ? nil : fields[0], fields[1])
         }
-        if let fields = match(#"^(?:scroll|scorri) (up|down|su|giù)[.!]?$"#) {
-            return .scroll(["up", "su"].contains(fields[0].lowercased()) ? 560 : -560)
+        if let fields = match(#"^(?:scroll|scorri) (up|down|su|giù|in alto|in basso)[.!]?$"#) {
+            return .scroll(["up", "su", "in alto"].contains(fields[0].lowercased()) ? 560 : -560)
         }
         if let fields = match(#"^(highlight|mark|evidenzia|click(?: on)?|clicca(?: su)?) (.+)$"#) {
             return .locate(fields[1], click: fields[0].lowercased().hasPrefix("clic"))
         }
-        if let fields = match(#"^(?:open|start|launch|apri|avvia) (.+?)[.!]?$"#) {
+        if let fields = match(#"^(?:open|start|launch|go to|apri|avvia|vai su) (.+?)[.!]?$"#) {
             return .open(fields[0])
         }
         return nil
@@ -75,6 +75,8 @@ enum QuickCommand: Equatable {
 
 @MainActor final class MacDesktop {
     var slow = false
+    var passPointer: (Bool) -> Void = { _ in }
+    func clearHighlight() { marker?.orderOut(nil) }
     var alreadyOpened: String?
     private let workspace = NSWorkspace.shared
     private var previous: NSRunningApplication?
@@ -141,7 +143,8 @@ enum QuickCommand: Equatable {
             _ = try await workspace.openApplication(at: app, configuration: .init())
             return
         }
-        let sites = ["youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com",
+        let sites = ["google.com": "www.google.com", "google drive": "drive.google.com",
+                     "google maps": "maps.google.com", "youtube.com": "www.youtube.com", "youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com",
                      "github": "github.com", "reddit": "reddit.com", "wikipedia": "wikipedia.org",
                      "netflix": "netflix.com", "chatgpt": "chatgpt.com", "linkedin": "linkedin.com"]
         guard let host = sites[name.lowercased()], let url = URL(string: "https://" + host),
@@ -152,6 +155,35 @@ enum QuickCommand: Equatable {
         let early = alreadyOpened
         alreadyOpened = nil
         try Task.checkCancellation()
+        if let shortcut = Shortcut.parse(prompt) {
+            switch shortcut {
+            case .youtubeSearch(let query):
+                guard let url = Shortcut.searchURL(query), workspace.open(url) else {
+                    throw DesktopError("Could not open YouTube.")
+                }
+                return "Searched YouTube for " + query
+            case .arrow, .tab:
+                _ = try activeApp()
+                guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
+                if case .arrow(let direction) = shortcut {
+                    try press(DesktopStep(op: "key", key: direction))
+                    return "Pressed " + direction
+                }
+                try press(DesktopStep(op: "key", key: "t", modifiers: ["cmd"]))
+                return "New tab"
+            case .youtubeVideo, .playback:
+                let openFirst = prompt.lowercased().hasPrefix("open youtube and ")
+                if openFirst {
+                    if early?.lowercased() != "youtube" { try await openApp("YouTube") }
+                    try await Task.sleep(for: .milliseconds(750))
+                }
+                for attempt in 0..<(openFirst ? 3 : 1) {
+                    if attempt > 0 { try await Task.sleep(for: .milliseconds(500)) }
+                    if let result = try await VideoControls.run(shortcut, app: activeApp()) { return result }
+                }
+                return nil
+            }
+        }
         switch QuickCommand.parse(prompt) {
         case .open(let name):
             if early?.caseInsensitiveCompare(name) != .orderedSame {
@@ -278,6 +310,9 @@ enum QuickCommand: Equatable {
         if step.op == "observe" { return }
         if step.op == "mark" { highlight(try frame.point(step.x, step.y)); return }
         try validate(frame)
+        let pointer = ["click","doubleClick","rightClick","scroll","move","drag"].contains(step.op)
+        if pointer { passPointer(true) }
+        defer { if pointer { passPointer(false) } }
         switch step.op {
         case "scroll":
             try scroll(step.amount ?? 0, frame.point(step.x, step.y))
