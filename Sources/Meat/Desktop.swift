@@ -89,7 +89,7 @@ enum QuickCommand: Equatable {
             else { return nil }
             return .search(browser?.lowercased() == "google" ? nil : browser, clean)
         }
-        if let parts = match(#"^(?:open|launch|apri) (safari|google chrome|chrome|google) (?:and(?: then)?|e(?: poi)?) ((?:search|cerca(?:mi)?) .+)$"#) {
+        if let parts = match(#"^(?:open|launch|apri|go to|vai su) (safari|google chrome|chrome|google),? (?:and(?: then)?|e(?: poi)?|then|poi|quindi) ((?:search|cerca(?:mi)?) .+)$"#) {
             if case .search(_, let query) = parse(parts[1]) { return search(query, in: parts[0]) }
             let query = String(parts[1].drop(while: { !$0.isWhitespace }).dropFirst())
             guard query.range(of: #"(?i)^(?:su|google|on)\b|^for$"#, options: .regularExpression) == nil else { return nil }
@@ -110,7 +110,7 @@ enum QuickCommand: Equatable {
             guard (1...65).contains(label.count), !["click on", "clicca su"].contains(line.lowercased()) else { return nil }
             return .locate(label, click: fields[0].lowercased().contains("clic"))
         }
-        if let fields = match(#"^(?:open|launch|go to|apri|avvia|vai su) (.+?)[.!]?$"#) {
+        if let fields = match(#"^(?:open|launch|go to|apri|vai su) (.+?)[.!]?$"#) {
             guard launchTargets.contains(fields[0].lowercased()) else { return nil }
             return .open(fields[0])
         }

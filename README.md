@@ -88,7 +88,7 @@ The default tests use local fixtures and isolated controls. The account probe ch
 swift test -c release --scratch-path "$(mktemp -d)"
 ```
 
-Speech timing tests cover 197 English and Italian inputs compared with Volo 1.2.1. The tests check command boundaries, early navigation, corrections and incomplete phrases. Live results depend on the speech recognizer, browser, network and model. These tests do not establish full equivalence.
+Speech timing tests cover 251 English and Italian inputs compared with Volo 1.2.1. The tests check command boundaries, early navigation, corrections and incomplete phrases. Live results depend on the speech recognizer, browser, network and model. These tests do not establish full equivalence.
 
 The Swift package has no external library dependencies. See [Flow](Sources/Meat/Flow.swift) for command routing, [Voice](Sources/Meat/Voice.swift) for the helper, [Desktop](Sources/Meat/Desktop.swift) for local actions and [Agent](Sources/Meat/Agent.swift) for the Codex protocol. Please include a minimal reproduction, macOS version and sanitised test data in bug reports.
 

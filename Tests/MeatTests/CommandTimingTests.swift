@@ -1,12 +1,17 @@
 import XCTest
 @testable import Meat
 
-// Silence boundaries measured with 197 spoken inputs against Volo 1.2.1.
+// Silence boundaries measured with 251 spoken inputs against Volo 1.2.1.
 // At 1.65 seconds an unfinished sentence enters the continuation window.
 final class CommandTimingTests: XCTestCase {
     func testEnglishAndItalianBoundaries() {
         let cases: [Double: [String]] = [
             0.36: [
+                "open google.com",
+                "launch spotify",
+                "go to Gmail",
+                "vai su YouTube",
+                "open a new tab",
                 "go to youtube",
                 "open google drive",
                 "scroll up",
@@ -54,6 +59,16 @@ final class CommandTimingTests: XCTestCase {
                 "open Preview",
             ],
             0.48: [
+                "click on “Continue”",
+                "start Spotify",
+                "avvia Spotify",
+                "apri il calendario",
+                "pause music",
+                "stop it",
+                "can you",
+                "what is",
+                "which one",
+                "show me where",
                 "could you",
                 "stop listening",
                 "never mind",
@@ -120,6 +135,17 @@ final class CommandTimingTests: XCTestCase {
                 "open Unknown",
             ],
             0.59: [
+                "open safari and then scroll down",
+                "look up weather on google",
+                "Open Chrome instead open Safari",
+                "click Save actually click Cancel",
+                "new tab and go to google",
+                "open Maps, no, Safari",
+                "open calculator and scroll down",
+                "open Safari then new tab",
+                "open Safari then click on Save",
+                "what is the time",
+                "open YouTube and play the first video",
                 "open Safari instead Firefox",
                 "open notes no calendar",
                 "open notes actually open calendar",
@@ -146,6 +172,21 @@ final class CommandTimingTests: XCTestCase {
                 "open Google",
             ],
             0.76: [
+                "open safari then search google for London",
+                "go to Chrome and search for pizza",
+                "apri safari poi cerca Roma",
+                "open safari and search for pizza on google",
+                "open google chrome and search Google for C++",
+                "Open Safari, and then search for Rome",
+                "search flights on google",
+                "search on Google for pizza",
+                "search Google for books and read the first",
+                "search for Rome actually Milan",
+                "write no actually yes",
+                "where is the search box",
+                "type hello world",
+                "Search Youtube for jazz",
+                "open youtube and search for jazz",
                 "Search Google for birds on Google",
                 "search google for the best",
                 "search for the name and choose the first",
@@ -176,6 +217,19 @@ final class CommandTimingTests: XCTestCase {
                 "write a note",
             ],
             1.65: [
+                "open safari and search for the best restaurants near me",
+                "open Safari actually",
+                "new tab and then",
+                "cancel please",
+                "tell me",
+                "how do i",
+                "Open Safari and then search Google for flights to",
+                "Search Google for flights from",
+                "click on the",
+                "Scroll down and then",
+                "Find the label and",
+                "Open Google Chrome and",
+                "turn off the",
                 "Search Google for the",
                 "open safari and then",
                 "Open Safari and search for",

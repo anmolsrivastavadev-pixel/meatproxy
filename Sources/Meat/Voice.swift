@@ -111,7 +111,7 @@ struct PhraseWindow {
     }
 
     static let needsObject: Set<String> = [
-        "a", "an", "the", "that", "this", "my", "your", "me", "to", "for", "on", "in", "with",
+        "i", "a", "an", "the", "that", "this", "my", "your", "me", "to", "for", "on", "in", "with",
         "into", "from", "of", "at", "until", "if", "or", "and", "but", "then", "no", "not",
         "instead", "actually", "please", "um", "uh", "can", "could", "want", "would", "like",
         "open", "launch", "scroll", "type", "write", "click", "search", "show", "find", "go",
@@ -134,7 +134,8 @@ struct PhraseWindow {
         if words == ["search", "google"] { pause = 0.65 }
         else if scrolling { pause = 0.36 }
         else if case .youtubeSearch = shortcut { pause = 0.76 }
-        else if shortcut != nil { pause = 0.36 }
+        else if case .tab = shortcut { pause = 0.36 }
+        else if case .arrow = shortcut { pause = 0.36 }
         else if case .open(let name) = command {
             pause = name.lowercased() == "google" ? 0.65 : 0.36
         } else if tokens.contains(where: { ["search", "cerca", "cercami", "type", "scrivi", "write"].contains($0.lowercased()) }) {
