@@ -112,7 +112,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.3"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.4"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -361,7 +361,10 @@ final class OperatorClient {
         frame.feedback = "\(issue) Completed actions: \(completed) of \(actions.count). Inspect before continuing. Do not repeat finished steps."
         continue
       }
-      if actions.allSatisfy({ $0.op == "mark" }) { return batch.message }
+      if actions.allSatisfy({ $0.op == "mark" }) {
+        let captions = actions.compactMap { $0.text }.filter { !$0.isEmpty }
+        return captions.isEmpty ? "Highlighted" : captions.joined(separator: " · ")
+      }
       status("Checking the result")
       if !passive {
         try await Task.sleep(for: .milliseconds(actions.last?.op == "open" ? 125 : 45))

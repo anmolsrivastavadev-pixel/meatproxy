@@ -18,7 +18,7 @@ struct DesktopStep: Codable, Equatable {
         case "scroll": return (amount ?? 0) > 0 ? "Scroll up" : "Scroll down"
         case "wait": return "Wait \(amount ?? 0) ms"
         case "type": return "Type “\(value)”"
-        case "mark": return value
+        case "mark": return text ?? "Highlight"
         default: return "Checking the screen"
         }
     }

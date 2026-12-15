@@ -52,6 +52,37 @@ final class AgentTests: XCTestCase {
     XCTAssertTrue(screen.actions.isEmpty)
   }
 
+  @MainActor func testHighlightSummaryUsesVisibleLabels() async throws {
+    for (labels, expected): ([String?], String) in [
+      (["Left", "Right"], "Left · Right"), ([nil, "", "Save"], "Save"), ([nil, ""], "Highlighted")
+    ] {
+      let screen = TestScreen()
+      let answer = try await OperatorClient().drive(screen, status: { _ in }) { _, turn in
+        XCTAssertEqual(turn, 0)
+        let actions = labels.enumerated().map { index, label in
+          DesktopStep(op: "mark", x: 20 + index * 60, y: 80, text: label)
+        }
+        return DesktopPlan(actions: actions, message: "Planning")
+      }
+      XCTAssertEqual(answer, expected)
+      XCTAssertEqual(screen.captures, 1)
+      XCTAssertEqual(screen.actions, Array(repeating: "mark", count: labels.count))
+    }
+  }
+
+  @MainActor func testMixedHighlightContinuesAfterObservation() async throws {
+    let screen = TestScreen()
+    let answer = try await OperatorClient().drive(screen, status: { _ in }) { _, turn in
+      if turn == 0 {
+        return DesktopPlan(actions: [.init(op: "mark", x: 12, y: 18, text: "Here"),
+                                     .init(op: "observe")], message: "Planning")
+      }
+      return DesktopPlan(actions: [], message: "Finished")
+    }
+    XCTAssertEqual(answer, "Finished")
+    XCTAssertEqual(screen.captures, 2)
+  }
+
   @MainActor func testRepeatedActionOnSameFrameStops() async throws {
     let screen = TestScreen()
     do {
