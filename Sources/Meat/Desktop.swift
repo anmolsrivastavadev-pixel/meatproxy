@@ -32,6 +32,13 @@ struct Snapshot {
     var bounds: CGRect = .zero
     var excluded: [CGRect] = []
 
+    var pixels: CGImage?
+
+    static func captureSize(_ area: CGSize) -> CGSize {
+        let ratio = min(1, 1440 / area.width, 1080 / area.height)
+        return CGSize(width: max(1, floor(area.width * ratio)), height: max(1, floor(area.height * ratio)))
+    }
+
     func sameDisplay(as other: Snapshot) -> Bool {
         pid == other.pid && app == other.app && bounds == other.bounds &&
             width == other.width && height == other.height && jpeg == other.jpeg
@@ -81,6 +88,10 @@ enum QuickCommand: Equatable {
     }
 
     static func parse(_ raw: String) -> Self? {
+        parse(raw, submitted: false)
+    }
+
+    static func parse(_ raw: String, submitted: Bool) -> Self? {
         let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         func match(_ pattern: String) -> [String]? {
             guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
@@ -103,6 +114,14 @@ enum QuickCommand: Equatable {
             guard query.range(of: #"(?i)^(?:su|google|on)\b|^for$"#, options: .regularExpression) == nil else { return nil }
             return search(query.replacingOccurrences(of: #"(?i)^for "#, with: "", options: .regularExpression), in: parts[0])
         }
+        // Only a submitted command can target a literal label that sounds unfinished.
+        if submitted || !hasFollowup(line) {
+            if let fields = match(#"^(highlight|evidenzia|mostrami dove si trova|click(?: on)?|clicca(?: su)?|fai clic su) (.+)$"#) {
+                let label = fields[1].trimmingCharacters(in: CharacterSet(charactersIn: " «»“”\""))
+                guard (1...65).contains(label.count), submitted || !["click on", "clicca su"].contains(line.lowercased()) else { return nil }
+                return .locate(label, click: fields[0].lowercased().contains("clic"))
+            }
+        }
         guard !hasFollowup(line) else { return nil }
         if let fields = match(#"^(?:search google for|cerca(?:mi)? su google) (.+)$"#) {
             return search(fields[0])
@@ -112,11 +131,6 @@ enum QuickCommand: Equatable {
         }
         if let fields = match(#"^(?:scroll|scorri) (up|down|su|giù|in alto|in basso)[.!]?$"#) {
             return .scroll(["up", "su", "in alto"].contains(fields[0].lowercased()) ? 560 : -560)
-        }
-        if let fields = match(#"^(highlight|mark|evidenzia|mostrami dove si trova|click(?: on)?|clicca(?: su)?|fai clic su) (.+)$"#) {
-            let label = fields[1].trimmingCharacters(in: CharacterSet(charactersIn: " «»“”\""))
-            guard (1...65).contains(label.count), !["click on", "clicca su"].contains(line.lowercased()) else { return nil }
-            return .locate(label, click: fields[0].lowercased().contains("clic"))
         }
         if let fields = match(#"^(?:open|launch|go to|apri|vai su) (.+?)[.!]?$"#) {
             guard launchTargets.contains(fields[0].lowercased()) else { return nil }
@@ -139,11 +153,11 @@ enum QuickCommand: Equatable {
 @MainActor final class MacDesktop {
     var slow = false
     var passPointer: (Bool) -> Void = { _ in }
-    func clearHighlight() { marker?.orderOut(nil) }
+    func clearHighlight() { markers.forEach { $0.orderOut(nil) }; markers.removeAll() }
     var alreadyOpened: String?
     private let workspace = NSWorkspace.shared
     private var previous: NSRunningApplication?
-    private var marker: NSPanel?
+    private var markers: [NSPanel] = []
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
     func rememberFocus() {
@@ -241,7 +255,7 @@ enum QuickCommand: Equatable {
                 return NavigationLead.tab.feedback
             }
         }
-        switch QuickCommand.parse(prompt) {
+        switch QuickCommand.parse(prompt, submitted: true) {
         case .open(let name):
             if early?.caseInsensitiveCompare(name) != .orderedSame {
                 do { try await openApp(name) } catch is CancellationError { throw CancellationError() }
@@ -265,26 +279,29 @@ enum QuickCommand: Equatable {
             return NavigationLead.scroll(amount).feedback
         case let .locate(label, click):
             let frame = try await capture()
-            let matches = try await Self.find(label, image: frame.jpeg)
+            guard let pixels = frame.pixels else { return nil }
+            let matches = try await Self.find(label, image: pixels)
             guard matches.count == 1, let center = matches.first else { return nil }
             let step = DesktopStep(op: click ? "click" : "mark",
-                                   x: Int(center.x * CGFloat(frame.width)), y: Int(center.y * CGFloat(frame.height)))
+                                   x: Int(center.x * CGFloat(frame.width)), y: Int(center.y * CGFloat(frame.height)), text: click ? nil : label)
             try await perform(step, in: frame)
             return click ? "Click “\(label)”" : "Highlighted “\(label)”."
         case nil: return nil
         }
     }
 
-    nonisolated static func find(_ label: String, image: Data) async throws -> [CGPoint] {
+    nonisolated static func find(_ label: String, image: CGImage) async throws -> [CGPoint] {
+        try Task.checkCancellation()
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .fast
         request.minimumTextHeight = 0.006
         request.usesLanguageCorrection = false
         request.recognitionLanguages = ["en-US", "it-IT"]
-        try VNImageRequestHandler(data: image).perform([request])
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        try Task.checkCancellation()
         return (request.results ?? []).compactMap { observation in
-            guard let text = observation.topCandidates(1).first?.string,
-                  text.trimmingCharacters(in: .whitespacesAndNewlines).compare(label, options: [.widthInsensitive, .caseInsensitive]) == .orderedSame else { return nil }
+            guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.5,
+                  candidate.string.trimmingCharacters(in: .whitespacesAndNewlines).compare(label, options: [.widthInsensitive, .caseInsensitive]) == .orderedSame else { return nil }
             return CGPoint(x: observation.boundingBox.midX, y: 1 - observation.boundingBox.midY)
         }
     }
@@ -309,17 +326,17 @@ enum QuickCommand: Equatable {
         }
         let filter = SCContentFilter(display: display, excludingApplications: hidden, exceptingWindows: [])
         let config = SCStreamConfiguration()
-        let scale = min(1, 1600 / max(area.width, area.height))
-        config.width = Int(area.width * scale)
-        config.height = Int(area.height * scale)
+        let size = Snapshot.captureSize(area.size)
+        config.width = Int(size.width)
+        config.height = Int(size.height)
         config.showsCursor = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         try Task.checkCancellation()
         guard try activeApp().processIdentifier == app.processIdentifier else { throw FocusChanged() }
-        guard let bytes = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.82])
+        guard let bytes = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.76])
         else { throw DesktopError("Screen changed. Try again.") }
         return Snapshot(jpeg: bytes, width: image.width, height: image.height,
-                        app: app.localizedName ?? "Mac", pid: app.processIdentifier, bounds: area, excluded: excluded)
+                        app: app.localizedName ?? "Mac", pid: app.processIdentifier, bounds: area, excluded: excluded, pixels: image)
     }
 
     private func send(_ event: CGEvent?) {
@@ -338,22 +355,26 @@ enum QuickCommand: Equatable {
         send(event)
     }
 
-    private func highlight(_ point: CGPoint) {
-        marker?.orderOut(nil)
-        let y = CGDisplayBounds(CGMainDisplayID()).height - point.y
-        let panel = NSPanel(contentRect: NSRect(x: point.x-22, y: y-22, width: 44, height: 44),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private func highlight(_ point: CGPoint, label: String?) {
+        let screen = CGDisplayBounds(CGMainDisplayID())
+        let panel = NSPanel(contentRect: screen, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.level = .statusBar
+        panel.hasShadow = false
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.ignoresMouseEvents = true
-        panel.contentView?.wantsLayer = true
-        panel.contentView?.layer?.borderColor = NSColor.systemOrange.cgColor
-        panel.contentView?.layer?.borderWidth = 4
-        panel.contentView?.layer?.cornerRadius = 22
+        let overlay = TargetOverlay(frame: screen)
+        overlay.target = point
+        overlay.caption = String((label ?? "").prefix(50))
+        panel.contentView = overlay
+        markers.append(panel)
         panel.orderFrontRegardless()
-        marker = panel
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak panel] in panel?.orderOut(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self, weak panel] in
+            panel?.orderOut(nil)
+            self?.markers.removeAll { $0 === panel }
+        }
     }
 
     private func validate(_ frame: Snapshot) throws {
@@ -376,7 +397,7 @@ enum QuickCommand: Equatable {
             try await openApp(name)
             return
         }
-        if step.op == "mark" { highlight(try frame.point(step.x, step.y)); return }
+        if step.op == "mark" { highlight(try frame.point(step.x, step.y), label: step.text); return }
         try validate(frame)
         let pointer = ["click","doubleClick","rightClick","scroll","move","drag"].contains(step.op)
         if pointer { passPointer(true) }

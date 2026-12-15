@@ -150,8 +150,7 @@ extension AgentTests {
       return true
     }
     let image = try XCTUnwrap(canvas.cgImage(forProposedRect: nil, context: nil, hints: nil))
-    let bytes = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:]))
-    let hits = try await MacDesktop.find("Salva", image: bytes)
+    let hits = try await MacDesktop.find("Salva", image: image)
     XCTAssertEqual(hits.count, 1)
     let match = try XCTUnwrap(hits.first)
     XCTAssertTrue((600...680).contains(match.x * 1440))

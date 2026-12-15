@@ -112,7 +112,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.13"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.14"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -228,7 +228,7 @@ final class OperatorClient {
     scroll uses x,y and signed amount up to 1600 pixels (positive up). type takes ordinary text. key uses a key name
     (return, tab, escape, space, arrows, pageup, pagedown, backspace).
     Modifiers allowed: shift with arrows/return/tab, cmd with arrows/a/l/f/t/n/z/b/i/u/s/r/g/o/[/],
-    cmd+shift with n/s/z. Use type for printable text. mark only for highlighting.
+    cmd+shift with n/s/z. Use type for printable text. mark only for highlighting. Supply its short label in text.
     Launch any installed app by name, even if hidden or closed. Use open alone with text containing
     only the app name, never a path or URL. For websites use a browser, cmd+l, type and return.
     Search for the official site when the domain is unclear. If an app is unavailable, inspect the
