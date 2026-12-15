@@ -49,12 +49,14 @@ The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `
 
 ## Try it
 
+For a local shortcut, type the command without extra punctuation. For example, **Open YouTube** opens the site directly. A typed **Open YouTube!** or a multi-step request can instead use visual control and send a screenshot to Codex. Voice recognition ignores trailing punctuation on spoken shortcuts. For a direct Google search, type **Search Google for Northern Lights**.
+
 | Command | How it works |
 | --- | --- |
 | Open Discord | Codex can launch an installed app by name even when it is off screen. |
 | Open Monkeytype | Codex can navigate through a browser. Unfamiliar sites require visual access. |
 | Open Notes | Launches an installed app locally. |
-| Open Safari and search Google for the Northern Lights | Sends your query to Google in Safari. |
+| Open Safari and search Google for the Northern Lights | A spoken prompt can launch Safari early and search directly. Typed multi-step prompts use visual control. |
 | New tab | Sends Command–T to the focused app. Arrow commands like “right arrow” also work locally. |
 | Open YouTube | Opens the website directly. |
 | Search YouTube for piano lessons | Codex navigates the browser using screenshots. |

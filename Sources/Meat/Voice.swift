@@ -11,18 +11,20 @@ enum NavigationLead: Equatable {
     case app(String), tab, scroll(Int)
 
     static func split(_ text: String) -> (NavigationLead, String)? {
-        let words = text.split(whereSeparator: { $0.isWhitespace })
+        let words = text.split(whereSeparator: { $0.isWhitespace }).filter {
+            !$0.trimmingCharacters(in: .punctuationCharacters).isEmpty
+        }
         let normalized = words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
         let connectors: Set<String> = ["and","then","e","poi","quindi","dopo"]
         guard !normalized.contains(where: { ["no","not","non","wait","aspetta","don’t","don't","instead","actually","anzi","invece"].contains($0) }),
               let i = normalized.firstIndex(where: { connectors.contains($0) }),
               (2...5).contains(i) else { return nil }
-        let prefix = words[..<i].joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
+        let prefix = words[..<i].map { $0.trimmingCharacters(in: .punctuationCharacters) }.joined(separator: " ")
         var start = i + 1
         while start < words.count && connectors.contains(normalized[start]) { start += 1 }
         let rest = words[start...].joined(separator: " ")
         if Shortcut.parse(prefix) == .tab { return (.tab, rest) }
-        switch QuickCommand.parse(prefix) {
+        switch QuickCommand.parse(prefix, submitted: true) {
         case .open(let name): return (.app(name), rest)
         case .scroll(let amount): return (.scroll(amount), rest)
         default: return nil
@@ -119,8 +121,10 @@ struct PhraseWindow {
         if previous != text { changed = now; awaitingContinuation = false }
     }
 
-    private var tokens: [String] {
-        text.split(whereSeparator: { $0.isWhitespace || $0 == "," })
+    private var tokens: [String] { Self.words(in: text) }
+
+    static func words(in text: String) -> [String] {
+        text.split(whereSeparator: { $0.isWhitespace })
             .map { String($0).trimmingCharacters(in: .punctuationCharacters) }
             .filter { !$0.isEmpty }
     }
@@ -144,7 +148,10 @@ struct PhraseWindow {
         "select", "highlight", "move", "insert", "put", "apri", "scorri", "scrivi", "digita",
         "clicca", "cerca", "cercami", "mostrami", "trova", "vai", "seleziona", "evidenzia",
         "sposta", "un", "una", "uno", "il", "la", "lo", "per", "su", "di", "con", "e", "poi",
-        "anzi", "non", "vorrei", "voglio", "devo", "puoi", "fai", "sul", "sulla", "della"
+        "anzi", "non", "vorrei", "voglio", "devo", "puoi", "fai", "sul", "sulla", "della",
+        "ad", "agli", "ai", "al", "alla", "alle", "allo", "che", "come", "da", "dal", "dalla",
+        "dei", "del", "delle", "devi", "ed", "ehm", "fammi", "fino", "fra", "gli", "inserisci",
+        "le", "ma", "metti", "nel", "nella", "o", "prima", "quindi", "se", "tipo", "tra", "don't"
     ]
 
     // Never consume a provisional hypothesis. Recheck silence and completeness
@@ -168,8 +175,9 @@ struct PhraseWindow {
         guard !text.isEmpty else { return nil }
         let words = tokens.map { $0.lowercased() }
         let tail = words.last ?? ""
-        let shortcut = Shortcut.parse(text)
-        let command = QuickCommand.parse(text)
+        let normalized = words.joined(separator: " ")
+        let shortcut = Shortcut.parse(normalized, typed: true)
+        let command = QuickCommand.parse(normalized, submitted: true)
         let scrolling: Bool
         if case .scroll = command { scrolling = true } else { scrolling = false }
         let unfinished = Self.needsObject.contains(tail) && shortcut == nil && !scrolling

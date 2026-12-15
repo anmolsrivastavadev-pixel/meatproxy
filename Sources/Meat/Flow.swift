@@ -158,7 +158,7 @@ struct EscapePair {
             self.earlyLaunch = Task {
                 do {
                     try Task.checkCancellation()
-                    let result = try await self.mac.local(lead.command)
+                    let result = try await self.mac.local(lead.command, typed: false)
                     try Task.checkCancellation()
                     guard result != nil else { self.clearEarly(); return }
                     self.executedLead = lead
@@ -293,13 +293,13 @@ struct EscapePair {
     }
 
     static func corrected(_ raw: String) -> String {
-        let tokens = raw.split(whereSeparator: { $0.isWhitespace || $0 == "," })
+        let tokens = PhraseWindow.words(in: raw)
         guard let verb = tokens.first?.lowercased(),
               !["type","write","dictate","scrivi","digita","detta","insert","inserisci"].contains(verb),
               let i = tokens.lastIndex(where: { ["actually","instead","anzi","invece","no"].contains($0.lowercased()) }),
               i+1 < tokens.count else { return raw }
         let replacement = tokens[(i+1)...].joined(separator: " ")
-        switch QuickCommand.parse(replacement) {
+        switch QuickCommand.parse(replacement, submitted: true) {
         case .open, .scroll: return replacement
         default: break
         }
@@ -307,9 +307,10 @@ struct EscapePair {
         case .tab, .arrow: return replacement
         default: break
         }
-        guard ["open","launch","apri"].contains(verb),
-              QuickCommand.launchTargets.contains(replacement.lowercased()) else { return raw }
-        return (verb == "apri" ? "apri " : "open ") + replacement
+        guard ["open","launch","apri"].contains(verb) else { return raw }
+        let candidate = (verb == "apri" ? "apri " : "open ") + replacement
+        guard case .open = QuickCommand.parse(candidate, submitted: true) else { return raw }
+        return candidate
     }
 
     func send() {
@@ -319,7 +320,7 @@ struct EscapePair {
         heard = ""
         voice.discard()
         clearEarly()
-        execute(text)
+        execute(text, typed: true)
     }
 
     private func recordLatency() {
@@ -328,7 +329,7 @@ struct EscapePair {
         elapsed = seconds < 1 ? String(Int(seconds * 1000)) + " ms" : String(format: "%.2f s", seconds)
     }
 
-    private func execute(_ text: String, speech: SpeechConfirmation? = nil) {
+    private func execute(_ text: String, typed: Bool = false, speech: SpeechConfirmation? = nil) {
         if Self.isStop(text) { stop(); return }
         guard !text.isEmpty else { return }
         guard signedIn else {
@@ -383,7 +384,7 @@ struct EscapePair {
                 if remaining.isEmpty { response = "Done"; return }
                 if visualScreen is MacDesktop {
                     mac.restoreFocus()
-                    if speech == nil, let result = try await mac.local(remaining) {
+                    if speech == nil, let result = try await mac.local(remaining, typed: typed) {
                         if current == ticket { response = result }
                         return
                     }

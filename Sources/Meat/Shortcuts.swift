@@ -3,9 +3,9 @@ import Foundation
 enum Shortcut: Equatable {
     case tab
     case arrow(String)
-    static func parse(_ input: String) -> Self? {
+    static func parse(_ input: String, typed: Bool = false) -> Self? {
         let line = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key = line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
+        let key = typed ? line.lowercased() : PhraseWindow.words(in: line).joined(separator: " ").lowercased()
         switch key {
         case "new tab", "open new tab", "open a new tab", "nuova scheda", "apri una nuova scheda": return .tab
         case "left arrow", "freccia sinistra": return .arrow("left")

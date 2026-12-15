@@ -111,6 +111,45 @@ enum QuickCommand: Equatable {
                     options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    // A typed search names the service explicitly. Keep the original words
+    // for the query, and use normalized tokens only for matching the grammar.
+    private static func typedSearch(_ text: String) -> Self? {
+        let raw = text.split(whereSeparator: { $0.isWhitespace })
+        let tokens = raw.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+        guard tokens.count >= 4, !tokens.contains(""),
+              let last = tokens.last, !PhraseWindow.needsObject.contains(last) else { return nil }
+        let range: Range<Int>
+        switch tokens[1...2].joined(separator: " ") {
+        case "google for", "su google": range = 3..<tokens.count
+        default:
+            guard last == "google", ["on", "su"].contains(tokens[tokens.count - 2]) else { return nil }
+            let start = tokens[1] == "for" ? 2 : 1
+            guard start < tokens.count - 2 else { return nil }
+            range = start..<(tokens.count - 2)
+        }
+        let terms = tokens[range].joined(separator: " ")
+        let extraAction = #"\b(then|instead|actually|poi|quindi|invece|anzi|(and|e) (open|click|select|type|scroll|apri|clicca|seleziona|scrivi|send|save|show|tell|copy|go|read|write|summarize|find|choose|search|download|share|invia|salva|mostrami|dimmi|copia|vai|leggi))\b"#
+        guard terms.range(of: extraAction, options: .regularExpression) == nil else { return nil }
+        let phrase = raw[range].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ".,"))
+        return (1...240).contains(phrase.count) ? .search(nil, phrase) : nil
+    }
+
+    static func dispatch(_ raw: String, typed: Bool) -> Self? {
+        if typed { return parse(raw, submitted: true) }
+        // Speech punctuation is incidental for shortcuts. Preserve the original
+        // string for literal labels and search terms, including symbols like C++.
+        let spoken = PhraseWindow.words(in: raw).joined(separator: " ")
+        switch parse(spoken, submitted: true) {
+        case .open(let name): return .open(name)
+        case .scroll(let distance): return .scroll(distance)
+        default: break
+        }
+        if let combined = parse(raw), case .search = combined, NavigationLead.split(raw) != nil {
+            return combined
+        }
+        return parse(raw, submitted: true)
+    }
+
     static func parse(_ raw: String) -> Self? {
         parse(raw, submitted: false)
     }
@@ -131,6 +170,26 @@ enum QuickCommand: Equatable {
                   !PhraseWindow.needsObject.contains(last.lowercased().trimmingCharacters(in: .punctuationCharacters))
             else { return nil }
             return .search(browser?.lowercased() == "google" ? nil : browser, clean)
+        }
+        if submitted {
+            let key = line.lowercased()
+            if let verb = key.split(whereSeparator: { $0.isWhitespace }).first,
+               ["search", "cerca", "cercami"].contains(verb) {
+                return typedSearch(line)
+            }
+            if key.hasPrefix("scroll ") || key.hasPrefix("scorri ") {
+                switch key {
+                case "scroll up", "scorri su", "scorri in alto": return .scroll(560)
+                case "scroll down", "scorri giù", "scorri in basso": return .scroll(-560)
+                default: return nil
+                }
+            }
+            if let launch = match(#"^(open|launch|go to|apri|vai su) (.+)$"#) {
+                let name = launch[1].lowercased()
+                guard launchTargets.contains(name), name != "zoom.us" else { return nil }
+                if name == "google.com" && !["open", "apri"].contains(launch[0].lowercased()) { return nil }
+                return .open(launch[1])
+            }
         }
         if let parts = match(#"^(?:open|launch|apri|go to|vai su) (safari|google chrome|chrome|google),? (?:and|then|e|poi|quindi|dopo)(?: (?:and|then|e|poi|quindi|dopo))* ((?:search|cerca(?:mi)?) .+)$"#) {
             if case .search(_, let query) = parse(parts[1]) { return search(query, in: parts[0]) }
@@ -264,11 +323,11 @@ enum QuickCommand: Equatable {
         catch { try Task.checkCancellation(); throw LaunchUnavailable() }
     }
 
-    func local(_ prompt: String) async throws -> String? {
+    func local(_ prompt: String, typed: Bool = true) async throws -> String? {
         let early = alreadyOpened
         alreadyOpened = nil
         try Task.checkCancellation()
-        if let shortcut = Shortcut.parse(prompt) {
+        if let shortcut = Shortcut.parse(prompt, typed: typed) {
             _ = try activeApp()
             guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
             switch shortcut {
@@ -280,7 +339,7 @@ enum QuickCommand: Equatable {
                 return NavigationLead.tab.feedback
             }
         }
-        switch QuickCommand.parse(prompt, submitted: true) {
+        switch QuickCommand.dispatch(prompt, typed: typed) {
         case .open(let name):
             if early?.caseInsensitiveCompare(name) != .orderedSame {
                 do { try await openApp(name) } catch is CancellationError { throw CancellationError() }
