@@ -182,3 +182,16 @@ extension VoiceTests {
         flow.end()
     }
 }
+
+extension VoiceTests {
+    func testContinuationDisplaysOnlyNewSpeechButSubmitsWholeRequest() {
+        var phrase = PhraseWindow()
+        phrase.accept("Search Google for", start: 0, end: 1, final: true, now: 1)
+        phrase.heard(at: 1)
+        XCTAssertNil(phrase.take(at: 3))
+        XCTAssertEqual(phrase.partialText, "")
+        phrase.accept("trains", start: 3, end: 4, final: true, now: 4)
+        XCTAssertEqual(phrase.partialText, "trains")
+        XCTAssertEqual(phrase.take(at: 5), "Search Google for trains")
+    }
+}

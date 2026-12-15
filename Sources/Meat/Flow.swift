@@ -66,7 +66,6 @@ struct EscapePair {
     private var signIn: Task<Void, Never>?
     private var preview: SpeechConfirmation?
     private var executedLead: NavigationLead?
-    private var inputStart: TimeInterval = 0
     private var earlyLaunch: Task<Void, Never>?
     private var ticket = UUID()
     private var inFlightRequest: String?
@@ -117,6 +116,12 @@ struct EscapePair {
             self?.silence()
             self?.response = error
         }
+        voice.waitingForMore = { [weak self] in
+            self?.cancelPreview()
+            self?.heard = ""
+            self?.speechAction = ""
+            self?.response = "Still listening…"
+        }
         voice.incomplete = { [weak self] in
             self?.cancelPreview()
             self?.clearEarly()
@@ -144,12 +149,19 @@ struct EscapePair {
                 return
             }
             self.cancelPreview()
-            self.execute(Self.corrected(text))
+            let final = Self.corrected(text)
+            if let lead = self.executedLead, lead.remaining(final).isEmpty {
+                self.clearEarly()
+                return
+            }
+            self.execute(final)
         }
         voice.early = { [weak self] lead in
             guard let self, self.signedIn, !self.busy, self.listening, self.earlyLaunch == nil,
                   !UserDefaults.standard.bool(forKey: "waitForSpeech") else { return }
-            self.inputStart = ProcessInfo.processInfo.systemUptime
+            self.response = ""
+            self.elapsed = ""
+            self.began = Date()
             self.speechAction = lead.feedback
             self.openingTimeout = Task {
                 do { try await Task.sleep(for: .seconds(12)) } catch { return }
@@ -160,7 +172,11 @@ struct EscapePair {
                     try Task.checkCancellation()
                     let result = try await self.mac.local(lead.command, typed: false)
                     try Task.checkCancellation()
-                    guard result != nil else { self.clearEarly(); return }
+                    guard let result else { self.clearEarly(); return }
+                    if !self.busy {
+                        self.response = result
+                        self.recordLatency()
+                    }
                     self.executedLead = lead
                     if case .app(let name) = lead { self.mac.alreadyOpened = name }
                 } catch { if !Task.isCancelled { self.clearEarly() } }
@@ -352,7 +368,6 @@ struct EscapePair {
         mac.clearHighlight()
         elapsed = ""
         began = Date()
-        if earlyLaunch == nil { inputStart = ProcessInfo.processInfo.systemUptime }
         busy = true
         response = ""
         phase = text
@@ -442,9 +457,6 @@ struct EscapePair {
         if event.type == .keyDown && event.keyCode == 53 {
             escape(at: event.timestamp)
         } else if canInterrupt {
-            // AppKit may deliver an earlier scroll after the command bar gives up focus.
-            // Preserve immediate takeover for current input and events without timestamps.
-            if event.type == .scrollWheel, event.timestamp > 0, event.timestamp < inputStart { return }
             if event.type == .mouseMoved && abs(event.deltaX) + abs(event.deltaY) < 2 { return }
             stop()
             response = "You took control."

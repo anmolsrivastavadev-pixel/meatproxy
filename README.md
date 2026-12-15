@@ -74,7 +74,7 @@ Use the chevron at the left of the bar for compact mode, preferences and session
 
 ## Control and privacy
 
-**Watch the screen while the app works.** Moving the mouse or typing in another app interrupts work when global input monitoring is available. Press **Esc twice within one second** to end a session and stop dictation. Stopping cannot undo completed actions.
+**Watch the screen while the app works.** Moving the mouse, scrolling or typing in another app interrupts work when global input monitoring is available. If you see “You took control” immediately after Send, let trackpad scrolling settle before retrying. Press **Esc twice within one second** to end a session and stop dictation. Stopping cannot undo completed actions.
 
 - The voice helper processes audio on this Mac. Transcribed requests can reach Codex. Apple dictation languages must be installed locally.
 - **Plan visual tasks during speech pauses** is on by default. Turn it off in **Preferences → More options** to wait for the final phrase. Early planning can send an unfinished request and screenshot to Codex and use quota even if you change your mind. Visual actions wait for the matching final transcript.

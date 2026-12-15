@@ -139,8 +139,27 @@ extension FlowTests {
         voice.partial("Open Safari and")
         voice.early(.app("Safari"))
         guard flow.canInterrupt else { throw XCTSkip("Early launches disabled") }
+        for _ in 0..<100 where flow.response.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(flow.response, "Open Safari")
+        XCTAssertFalse(flow.elapsed.isEmpty)
+        let originalTime = flow.elapsed
         voice.finalText("Open Safari and")
         for _ in 0..<100 where flow.busy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(flow.elapsed, originalTime)
         XCTAssertEqual(flow.response, "Open Safari")
+    }
+}
+
+extension FlowTests {
+    @MainActor func testWaitingStatusIsSeparateFromDictation() {
+        let voice = Dictation()
+        let flow = Flow(dictation: voice)
+        defer { flow.end() }
+        voice.partial("Search Google for")
+        voice.waitingForMore()
+        XCTAssertTrue(flow.heard.isEmpty)
+        XCTAssertEqual(flow.response, "Still listening…")
+        voice.incomplete()
+        XCTAssertEqual(flow.response, "Incomplete sentence. Please repeat the command.")
     }
 }

@@ -57,7 +57,7 @@ final class SubmissionTests: XCTestCase {
 }
 
 extension SubmissionTests {
-    @MainActor func testDelayedScrollFromBeforeSendDoesNotCancelNewCommand() throws {
+    @MainActor func testScrollDeliveredDuringCommandCancelsRegardlessOfTimestamp() throws {
         let flow = Flow()
         defer { flow.end() }
         flow.signedIn = true
@@ -67,6 +67,10 @@ extension SubmissionTests {
         flow.draft = "Open Calculator"
         flow.send()
         flow.handleGlobalInput(try XCTUnwrap(NSEvent(cgEvent: previous)))
+        XCTAssertFalse(flow.busy)
+        XCTAssertEqual(flow.response, "You took control.")
+        flow.draft = "Open Calculator"
+        flow.send()
         XCTAssertTrue(flow.busy)
         let next = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                                          wheel1: 5, wheel2: 0, wheel3: 0))

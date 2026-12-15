@@ -162,8 +162,7 @@ struct PhraseWindow {
 
     var partialText: String {
         guard let pendingPrefix, text.hasPrefix(pendingPrefix) else { return text }
-        let tail = text.dropFirst(pendingPrefix.count).trimmingCharacters(in: .whitespaces)
-        return Flow.isStop(tail) ? tail : text
+        return text.dropFirst(pendingPrefix.count).trimmingCharacters(in: .whitespaces)
     }
 
     mutating func poll(at now: Double, finalize: () -> Void) -> String? {
@@ -241,6 +240,7 @@ private enum Wire: Codable {
 @MainActor final class Dictation {
     var partial: (String) -> Void = { _ in }
     var finalText: (String) -> Void = { _ in }
+    var waitingForMore: () -> Void = {}
     var incomplete: () -> Void = {}
     var preview: (String) -> Void = { _ in }
     var early: (NavigationLead) -> Void = { _ in }
@@ -315,7 +315,7 @@ private enum Wire: Codable {
                     self.fail("Dictation did not finalize. Restart listening and try again.")
                     return
                 }
-                if !waiting && self.window.awaitingContinuation && !self.ignoring { self.partial("Still listening…") }
+                if !waiting && self.window.awaitingContinuation && !self.ignoring { self.waitingForMore() }
                 if result == nil, !self.ignoring, let input = self.window.planningCandidate(at: now) {
                     self.preview(input)
                 }
