@@ -5,12 +5,12 @@ final class VoiceTests: XCTestCase {
     func testStreamingAndCorrection() {
         var phrase = PhraseWindow()
         phrase.accept("Open Safari and", start: 0, end: 1, final: true, now: 1)
-        XCTAssertEqual(phrase.firstApp(), "Safari")
+        XCTAssertEqual(phrase.firstNavigation(), .app("Safari"))
         XCTAssertNil(phrase.take(at: 2))
         phrase.accept("search Rome", start: 1, end: 2, final: false, now: 2)
-        XCTAssertNil(phrase.firstApp())
+        XCTAssertNil(phrase.firstNavigation())
         phrase.accept("search Milan", start: 1, end: 2.1, final: false, now: 2.2)
-        XCTAssertNil(phrase.firstApp())
+        XCTAssertNil(phrase.firstNavigation())
         phrase.heard(at: 2.4)
         XCTAssertNil(phrase.take(at: 2.9))
         XCTAssertEqual(phrase.take(at: 3.2), "Open Safari and search Milan")
@@ -33,9 +33,11 @@ final class VoiceTests: XCTestCase {
     func testItalianAndIncompleteCommand() {
         var phrase = PhraseWindow()
         phrase.accept("Apri Google Chrome e cerca", start: 0, end: 2, final: true, now: 2)
-        XCTAssertEqual(phrase.firstApp(), "Google Chrome")
+        XCTAssertEqual(phrase.firstNavigation(), .app("Google Chrome"))
         XCTAssertNil(phrase.take(at: 7))
-        XCTAssertEqual(phrase.take(at: 8), "")
+        XCTAssertTrue(phrase.awaitingContinuation)
+        XCTAssertNil(phrase.take(at: 8))
+        XCTAssertEqual(phrase.take(at: 10), "")
         XCTAssertEqual(phrase.text, "")
     }
 

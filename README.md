@@ -61,13 +61,14 @@ The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `
 
 YouTube playback shortcuts use Accessibility in supported browsers and may fall back to visual control if the page does not expose its controls. macOS may ask for screen capture consent even after the initial setup. Only approve it for a build you trust.
 
-Use the chevron at the left of the bar for compact mode, preferences and session controls. Press the mic again to stop listening. Dictation can launch an app before you finish a compound command. Enable **Wait for the whole phrase** to delay it. Preferences also lets you set an optional model ID, visual instructions, pointer speed and priority modes. Priority depends on account support and can use more quota. Ultrafast also requests low reasoning effort.
+Use the chevron at the left of the bar for compact mode, preferences and session controls. Press the mic again to stop listening. Dictation can open an app or tab, or scroll, before you finish a compound command. Enable **Wait before opening apps, tabs or scrolling** to delay it. The timer measures time to the first action or reply. Preferences also lets you set an optional model ID, visual instructions, pointer speed and priority modes. Priority depends on account support and can use more quota. Ultrafast also requests low reasoning effort.
 
 ## Control and privacy
 
 **Watch the screen while the app works.** Moving the mouse or typing in another app interrupts work when global input monitoring is available. Press **Esc twice within one second** to end a session and stop dictation. Stopping cannot undo completed actions.
 
 - The voice helper processes audio on this Mac. Transcribed requests can reach Codex. Apple dictation languages must be installed locally.
+- **Plan visual tasks during speech pauses** is off by default. Enabling it can send an unfinished request and screenshot to Codex and use quota even if you change your mind. Visual actions wait for the matching final transcript.
 - Unmatched commands can fall back to visual control. That sends the request, preferences, front app name and main-display images to Codex in an ephemeral thread. Close private windows and hide notifications first. The app does not save screenshot files. Codex manages sign-in and service usage.
 - The app filters some sensitive windows, checks coordinates and focus, and caps a request at 48 rounds of up to 10 actions each. These checks can miss sensitive information. Avoid passwords, private messages, payments and irreversible tasks.
 - The visual planner uses structured responses. It can misunderstand a label or click the wrong target. New actions can occur without another confirmation. A change of focus can interrupt a sequence.
@@ -77,14 +78,17 @@ Use the chevron at the left of the bar for compact mode, preferences and session
 ```sh
 swift test -c release
 MEATPROXY_CHECK_CODEX=1 swift test -c release --filter testOptionalAccountProbe
-MEATPROXY_CHECK_VISION=1 swift test -c release --filter testOptionalVisualProbe
+MEATPROXY_CHECK_VISION=1 swift test -c release --filter AgentTests
+Scripts/check-speech.sh
 ```
 
-The default tests use local fixtures and isolated controls. The account probe checks a signed-in CLI. The visual probe sends a generated solid red image to your model and consumes quota. Neither probe captures your desktop. On an iCloud-synced checkout, use a local scratch directory if signing fails.
+The default tests use local fixtures and isolated controls. The account probe checks a signed-in CLI. Visual tests send a solid red image and a simulated blue button to your model and consume quota. The speech replay uses Samantha and installed US English dictation. It runs without microphone access or desktop events. Neither probe captures your desktop. On an iCloud-synced checkout, use a local scratch directory if signing fails.
 
 ```sh
 swift test -c release --scratch-path "$(mktemp -d)"
 ```
+
+Speech timing tests cover 122 English and Italian inputs compared with Volo 1.2.1. The tests check command boundaries, early navigation, corrections and incomplete phrases. Live results depend on the speech recognizer, browser, network and model. These tests do not establish full equivalence.
 
 The Swift package has no external library dependencies. See [Flow](Sources/Meat/Flow.swift) for command routing, [Voice](Sources/Meat/Voice.swift) for the helper, [Desktop](Sources/Meat/Desktop.swift) for local actions and [Agent](Sources/Meat/Agent.swift) for the Codex protocol. Please include a minimal reproduction, macOS version and sanitised test data in bug reports.
 

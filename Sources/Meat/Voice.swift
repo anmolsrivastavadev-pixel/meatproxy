@@ -7,6 +7,46 @@ private struct AudioIssue: LocalizedError {
     init(_ text: String) { errorDescription = text }
 }
 
+enum NavigationLead: Equatable {
+    case app(String), tab, scroll(Int)
+
+    static func split(_ text: String) -> (NavigationLead, String)? {
+        let words = text.split(whereSeparator: { $0.isWhitespace })
+        let normalized = words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+        guard !normalized.contains(where: { ["no","not","non","wait","instead","actually","anzi","invece"].contains($0) }),
+              let i = normalized.firstIndex(where: { ["and","then","e","poi","quindi"].contains($0) }),
+              (2...5).contains(i) else { return nil }
+        let prefix = words[..<i].joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
+        var start = i + 1
+        if start < words.count && ["then","poi","quindi"].contains(normalized[start]) { start += 1 }
+        let rest = words[start...].joined(separator: " ")
+        if Shortcut.parse(prefix) == .tab { return (.tab, rest) }
+        switch QuickCommand.parse(prefix) {
+        case .open(let name): return (.app(name), rest)
+        case .scroll(let amount): return (.scroll(amount), rest)
+        default: return nil
+        }
+    }
+
+    var command: String {
+        switch self {
+        case .app(let app): return "open " + app
+        case .tab: return "new tab"
+        case .scroll(let n): return n > 0 ? "scroll up" : "scroll down"
+        }
+    }
+
+    func remaining(_ text: String) -> String {
+        guard let (lead, tail) = Self.split(text),
+              command.caseInsensitiveCompare(lead.command) == .orderedSame else { return text }
+        if case .app = self {
+            if case .search = QuickCommand.parse(text) { return text }
+            if Shortcut.parse(text) != nil { return text }
+        }
+        return tail
+    }
+}
+
 // A final recognizer segment may be only one clause of a command.
 struct PhraseWindow {
     private var committed = ""
@@ -20,6 +60,20 @@ struct PhraseWindow {
     private var changed = 0.0
     private var sound = 0.0
     private var launched = false
+    private var planned = false
+
+    mutating func planningCandidate(at now: Double) -> String? {
+        guard !planned, !launched, !awaitingContinuation, now - sound >= 0.28, now - changed >= 0.18,
+              tokens.count >= 4, let verb = tokens.first?.lowercased(),
+              ["what","where","which","how","find","show","select","arrange","sort","format","move",
+               "come","quale","dove","trova","mostra","seleziona","ordina","sposta"].contains(verb),
+              QuickCommand.parse(text) == nil, Shortcut.parse(text) == nil else { return nil }
+        var check = self
+        guard check.take(at: now + 1) == text else { return nil }
+        planned = true
+        return text
+    }
+    private(set) var awaitingContinuation = false
     var text: String { [committed, interim].filter { !$0.isEmpty }.joined(separator: " ") }
 
     mutating func heard(at now: Double) { sound = now }
@@ -41,7 +95,7 @@ struct PhraseWindow {
             consumedWords = 0
             segmentWords = 0
         }
-        if previous != text { changed = now }
+        if previous != text { changed = now; awaitingContinuation = false }
     }
 
     private var tokens: [String] {
@@ -50,14 +104,10 @@ struct PhraseWindow {
             .filter { !$0.isEmpty }
     }
 
-    mutating func firstApp() -> String? {
-        let parts = tokens
-        guard !parts.contains(where: { ["actually","instead","no","not","wait","non","anzi","invece"].contains($0.lowercased()) }),
-              !launched, let verb = parts.first?.lowercased(), ["open", "launch", "apri"].contains(verb),
-              let split = parts.firstIndex(where: { $0.lowercased() == (verb == "apri" ? "e" : "and") }),
-              (2...5).contains(split), QuickCommand.launchTargets.contains(parts[1..<split].joined(separator: " ").lowercased()) else { return nil }
+    mutating func firstNavigation() -> NavigationLead? {
+        guard !launched, let (lead, _) = NavigationLead.split(text) else { return nil }
         launched = true
-        return parts[1..<split].joined(separator: " ")
+        return lead
     }
 
     mutating func take(at now: Double) -> String? {
@@ -77,21 +127,24 @@ struct PhraseWindow {
         else if shortcut != nil { pause = 0.36 }
         else if case .open(let name) = command, QuickCommand.launchTargets.contains(name.lowercased()) {
             pause = name.lowercased() == "google" ? 0.65 : 0.36
-        } else if tokens.contains(where: { ["search", "cerca", "cercami", "type", "scrivi", "google"].contains($0.lowercased()) }) {
+        } else if tokens.contains(where: { ["search", "cerca", "cercami", "type", "scrivi", "write"].contains($0.lowercased()) }) {
             pause = 0.76
-        } else { pause = tokens.count > 4 ? 0.59 : 0.48 }
+        } else { pause = tokens.count >= 4 ? 0.59 : 0.48 }
         let quiet = now - sound
         let stable = now - changed
         if unfinished {
-            guard stable >= 6, quiet >= 0.76 else { return nil }
+            awaitingContinuation = quiet >= 1.65 && stable >= 0.15
+            guard awaitingContinuation, quiet >= 7.65, stable >= 6.15 else { return nil }
         } else {
-            guard stable >= (pause == 0.36 ? 0.15 : 0.45), quiet >= pause else { return nil }
+            guard stable >= 0.15, quiet >= pause else { return nil }
         }
         let result = unfinished ? "" : text
         consumedWords = max(consumedWords, segmentWords)
         committed = ""
         interim = ""
         launched = false
+        planned = false
+        awaitingContinuation = false
         return result
     }
 }
@@ -105,7 +158,8 @@ private enum Wire: Codable {
     var partial: (String) -> Void = { _ in }
     var finalText: (String) -> Void = { _ in }
     var incomplete: () -> Void = {}
-    var early: (String) -> Void = { _ in }
+    var preview: (String) -> Void = { _ in }
+    var early: (NavigationLead) -> Void = { _ in }
     var failure: (String) -> Void = { _ in }
 
     private var process: Process?
@@ -162,7 +216,13 @@ private enum Wire: Codable {
                     self.fail("No microphone input. Check the selected microphone and dictation language.")
                     return
                 }
-                if let command = self.window.take(at: now) {
+                let waiting = self.window.awaitingContinuation
+                let result = self.window.take(at: now)
+                if !waiting && self.window.awaitingContinuation && !self.ignoring { self.partial("Still listening…") }
+                if result == nil, !self.ignoring, let input = self.window.planningCandidate(at: now) {
+                    self.preview(input)
+                }
+                if let command = result {
                     if command.isEmpty && !self.ignoring { self.incomplete() }
                     let shouldSubmit = !self.ignoring && !command.isEmpty
                     self.ignoring = false
@@ -184,7 +244,7 @@ private enum Wire: Codable {
             if window.text.isEmpty { ignoring = false }
             if !ignoring {
                 partial(window.text)
-                if let name = window.firstApp() { early(name) }
+                if let name = window.firstNavigation() { early(name) }
             }
         }
     }

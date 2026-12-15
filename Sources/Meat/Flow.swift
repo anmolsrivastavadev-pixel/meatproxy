@@ -13,6 +13,22 @@ struct EscapePair {
     }
 }
 
+// A partial transcript may start inference, but no plan can reach the desktop
+// until the final transcript matches. A revision permanently invalidates it.
+@MainActor final class SpeechConfirmation {
+    let phrase: String
+    private var decision: Bool?
+    init(_ phrase: String) { self.phrase = phrase }
+    func resolve(_ final: String?) {
+        if decision == nil { decision = final == phrase }
+    }
+    func wait() async throws {
+        while decision == nil { try await Task.sleep(for: .milliseconds(15)) }
+        try Task.checkCancellation()
+        guard decision == true else { throw CancellationError() }
+    }
+}
+
 @MainActor final class Flow: ObservableObject {
     let mac = MacDesktop()
     let client = OperatorClient()
@@ -20,6 +36,8 @@ struct EscapePair {
     private var work: Task<Void, Never>?
     private var recording: Task<Void, Never>?
     private var signIn: Task<Void, Never>?
+    private var preview: SpeechConfirmation?
+    private var executedLead: NavigationLead?
     private var earlyLaunch: Task<Void, Never>?
     private var ticket = UUID()
     private var openingTimeout: Task<Void, Never>?
@@ -54,13 +72,31 @@ struct EscapePair {
             self?.clearEarly()
             self?.response = "Incomplete sentence. Please repeat the command."
         }
-        voice.partial = { [weak self] text in self?.heard = text }
+        voice.partial = { [weak self] text in
+            guard let self else { return }
+            if let preview = self.preview, !text.isEmpty && text != preview.phrase { self.cancelPreview() }
+            self.heard = text
+        }
+        voice.preview = { [weak self] text in
+            guard let self, self.listening, self.ready, !self.canInterrupt,
+                  UserDefaults.standard.bool(forKey: "planDuringSpeech") else { return }
+            let gate = SpeechConfirmation(text)
+            self.preview = gate
+            self.execute(text, speech: gate)
+        }
         voice.finalText = { [weak self] text in
             guard let self, self.listening else { return }
             self.heard = ""
+            if let preview = self.preview, preview.phrase == text {
+                preview.resolve(text)
+                self.preview = nil
+                self.began = Date()
+                return
+            }
+            self.cancelPreview()
             self.execute(Self.corrected(text))
         }
-        voice.early = { [weak self] name in
+        voice.early = { [weak self] lead in
             guard let self, !self.busy, self.listening, self.earlyLaunch == nil,
                   !UserDefaults.standard.bool(forKey: "waitForSpeech") else { return }
             self.openingTimeout = Task {
@@ -69,8 +105,9 @@ struct EscapePair {
             }
             self.earlyLaunch = Task {
                 do {
-                    try await self.mac.openApp(name)
-                    if !Task.isCancelled { self.mac.alreadyOpened = name }
+                    guard try await self.mac.local(lead.command) != nil, !Task.isCancelled else { return }
+                    self.executedLead = lead
+                    if case .app(let name) = lead { self.mac.alreadyOpened = name }
                 } catch { self.earlyLaunch = nil }
             }
         }
@@ -125,7 +162,21 @@ struct EscapePair {
         }
     }
 
+    private func cancelPreview() {
+        guard let preview else { return }
+        preview.resolve(nil)
+        self.preview = nil
+        ticket = UUID()
+        work?.cancel()
+        work = nil
+        client.cancel()
+        busy = false
+        phase = ""
+        yieldBar(false)
+    }
+
     func silence() {
+        cancelPreview()
         listening = false
         recording?.cancel()
         recording = nil
@@ -139,6 +190,7 @@ struct EscapePair {
         openingTimeout = nil
         earlyLaunch?.cancel()
         earlyLaunch = nil
+        executedLead = nil
         mac.alreadyOpened = nil
     }
 
@@ -168,7 +220,13 @@ struct EscapePair {
         execute(text)
     }
 
-    private func execute(_ text: String) {
+    private func recordLatency() {
+        guard elapsed.isEmpty else { return }
+        let seconds = max(0, Date().timeIntervalSince(began))
+        elapsed = seconds < 1 ? String(Int(seconds * 1000)) + " ms" : String(format: "%.2f s", seconds)
+    }
+
+    private func execute(_ text: String, speech: SpeechConfirmation? = nil) {
         if Self.isStop(text) { stop(); return }
         guard !text.isEmpty else { return }
         if busy { stop() }
@@ -186,7 +244,8 @@ struct EscapePair {
         work = Task { [self] in
             defer {
                 if ticket == current {
-                    elapsed = String(format: "%.2f s", Date().timeIntervalSince(began))
+                    if let speech, preview === speech { preview = nil }
+                    recordLatency()
                     busy = false
                     phase = ""
                     yieldBar(false)
@@ -196,14 +255,12 @@ struct EscapePair {
             }
             do {
                 await earlyLaunch?.value
-                let opened = mac.alreadyOpened
-                if case .open = QuickCommand.parse(text) {
-                    try Task.checkCancellation()
-                } else {
-                    try await Task.sleep(for: .milliseconds(140))
-                }
                 try Task.checkCancellation()
-                if let result = try await mac.local(text) {
+                let opened = mac.alreadyOpened
+                let remaining = executedLead?.remaining(text) ?? text
+                if remaining.isEmpty { response = "Done"; return }
+                mac.restoreFocus()
+                if let result = try await mac.local(remaining) {
                     if current == ticket { response = result }
                     return
                 }
@@ -213,11 +270,14 @@ struct EscapePair {
                     response = "Open Settings to connect Codex and allow screen and control access."
                     return
                 }
-                let request = opened.map { "Already opened \($0). Inspect the result and continue without repeating the launch.\nOriginal request: \(text)" } ?? text
+                let request = opened.map { "Already opened \($0). Inspect the result and continue without repeating the launch.\nRemaining request: \(remaining)" } ?? remaining
                 let reply = try await client.run(request, desktop: mac,
                     instructions: prefs.string(forKey: "instructions") ?? "",
                     model: prefs.string(forKey: "model") ?? "",
-                    speed: prefs.string(forKey: "speed") ?? "default") { [weak self] update in
+                    speed: prefs.string(forKey: "speed") ?? "default",
+                    speech: speech, firstAction: { [weak self] in
+                        if self?.ticket == current { self?.recordLatency() }
+                    }) { [weak self] update in
                         if self?.ticket == current { self?.phase = update }
                     }
                 if current == ticket { response = reply }
@@ -228,6 +288,7 @@ struct EscapePair {
     }
 
     func stop() {
+        cancelPreview()
         ticket = UUID()
         work?.cancel()
         work = nil

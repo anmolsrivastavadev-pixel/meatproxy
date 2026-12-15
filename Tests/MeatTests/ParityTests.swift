@@ -16,10 +16,10 @@ final class ParityTests: XCTestCase {
     func testSpokenBrowserSequence() {
         var stream = PhraseWindow()
         stream.accept("Open Safari and then", start: 0, end: 1, final: true, now: 1)
-        XCTAssertEqual(stream.firstApp(), "Safari")
+        XCTAssertEqual(stream.firstNavigation(), .app("Safari"))
         XCTAssertNil(stream.take(at: 2))
         stream.accept("search Google for cities in Italy", start: 1, end: 3, final: true, now: 3)
-        XCTAssertNil(stream.firstApp())
+        XCTAssertNil(stream.firstNavigation())
         XCTAssertEqual(stream.take(at: 4).flatMap(QuickCommand.parse), .search("Safari", "cities in Italy"))
         stream.accept("Scroll down", start: 3, end: 4, final: true, now: 5)
         XCTAssertEqual(stream.take(at: 5.4).flatMap(QuickCommand.parse), .scroll(-560))
@@ -48,7 +48,7 @@ final class ParityTests: XCTestCase {
         var partial = phrase("apri Safari e cerca su")
         XCTAssertNil(partial.take(at: 3))
         var unknown = phrase("open mystery and search")
-        XCTAssertNil(unknown.firstApp())
+        XCTAssertNil(unknown.firstNavigation())
         var scroll = phrase("scorri su")
         XCTAssertEqual(scroll.take(at: 1.4), "scorri su")
     }

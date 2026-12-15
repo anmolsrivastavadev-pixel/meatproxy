@@ -97,3 +97,64 @@ final class AgentTests: XCTestCase {
     XCTAssertTrue(signedIn)
   }
 }
+
+@MainActor private final class ButtonScene: OperatorScreen {
+  var performed: [DesktopStep] = []
+  var captures = 0
+  func capture() async throws -> Snapshot {
+    captures += 1
+    let canvas = CGRect(x: 0, y: 0, width: 1280, height: 800)
+    let image = NSImage(size: canvas.size, flipped: false) { rect in
+      NSColor.white.setFill()
+      rect.fill()
+      NSColor.systemBlue.setFill()
+      NSBezierPath(roundedRect: CGRect(x: 840, y: 200, width: 120, height: 80), xRadius: 12, yRadius: 12).fill()
+      return true
+    }
+    let pixels = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+    let data = try XCTUnwrap(NSBitmapImageRep(cgImage: pixels).representation(using: .jpeg, properties: [:]))
+    return Snapshot(jpeg: data, width: pixels.width, height: pixels.height, app: "Demo", bounds: canvas)
+  }
+  func perform(_ step: DesktopStep, in frame: Snapshot) async throws {
+    XCTAssertEqual(step.op, "mark")
+    let point = try frame.point(step.x, step.y)
+    print("Synthetic target", point)
+    XCTAssertTrue(CGRect(x: 840, y: 520, width: 120, height: 80).contains(point))
+    performed.append(step)
+  }
+}
+
+extension AgentTests {
+  @MainActor func testTargetLocation() async throws {
+    guard ProcessInfo.processInfo.environment["MEATPROXY_CHECK_VISION"] == "1" else {
+      throw XCTSkip("Opt in to locate a simulated button using Codex.")
+    }
+    let scene = ButtonScene()
+    let client = OperatorClient()
+    defer { client.close() }
+    _ = try await client.run("Mark the center of the blue button with a single mark action, then reply done.",
+      desktop: scene, instructions: "", model: "", speed: "default", status: { _ in })
+    XCTAssertEqual(scene.captures, 1)
+    XCTAssertEqual(scene.performed.count, 1)
+  }
+}
+
+extension AgentTests {
+  @MainActor func testItalianLabelCoordinates() async throws {
+    let canvas = NSImage(size: NSSize(width: 1440, height: 900), flipped: false) { area in
+      NSColor.white.setFill()
+      area.fill()
+      let title = NSAttributedString(string: "Salva", attributes: [
+        .font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.black])
+      title.draw(at: NSPoint(x: 600, y: 200))
+      return true
+    }
+    let image = try XCTUnwrap(canvas.cgImage(forProposedRect: nil, context: nil, hints: nil))
+    let bytes = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:]))
+    let hits = try await MacDesktop.find("Salva", image: bytes)
+    XCTAssertEqual(hits.count, 1)
+    let match = try XCTUnwrap(hits.first)
+    XCTAssertTrue((600...680).contains(match.x * 1440))
+    XCTAssertTrue((650...700).contains(match.y * 900))
+  }
+}

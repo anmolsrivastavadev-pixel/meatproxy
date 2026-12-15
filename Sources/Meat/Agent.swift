@@ -26,10 +26,17 @@ struct DesktopPlan: Decodable {
         guard actions.count == 1, let name = step.text,
               QuickCommand.launchTargets.contains(name.lowercased()) else { throw invalid }
       case "key":
-        let modifiers = Set(step.modifiers ?? [])
-        guard let key = step.key?.lowercased(), MacDesktop.keyCodes[key] != nil,
-              modifiers.isSubset(of: ["cmd", "ctrl", "shift", "option"]),
-              !(modifiers.contains("cmd") && key == "q") else { throw invalid }
+        guard let key = step.key?.lowercased() else { throw invalid }
+        let arrows: Set<String> = ["up", "down", "left", "right"]
+        let allowed: Set<String>
+        switch Set(step.modifiers ?? []) {
+        case []: allowed = arrows.union(["tab","return","space","escape","pageup","pagedown","backspace"])
+        case ["shift"]: allowed = arrows.union(["tab","return"])
+        case ["cmd"]: allowed = arrows.union(["a","l","f","t","n","z","b","i","u","s","r","g","o","[","]"])
+        case ["cmd", "shift"]: allowed = ["s", "n", "z"]
+        default: throw invalid
+        }
+        guard allowed.contains(key) else { throw invalid }
       case "type":
         guard let text = step.text, (1...4000).contains(text.utf16.count),
               text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else { throw invalid }
@@ -37,7 +44,7 @@ struct DesktopPlan: Decodable {
         _ = try frame.point(step.x, step.y)
         if step.op == "drag" { _ = try frame.point(step.toX, step.toY) }
         if step.op == "scroll" {
-          guard let amount = step.amount, (-3000...3000).contains(amount), amount != 0 else { throw invalid }
+          guard let amount = step.amount, (-1600...1600).contains(amount), amount != 0 else { throw invalid }
         }
       default: throw invalid
       }
@@ -100,7 +107,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.1"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.2"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -156,8 +163,10 @@ final class OperatorClient {
     the exact recipient and content. Do not report success until visible. When done or blocked, return no actions
     and a short user-facing message. Otherwise describe the next step in message and give up to ten actions.
     Use JPEG pixels from the top left. click/doubleClick/rightClick/move/mark need x,y. drag also needs toX,toY.
-    scroll uses x,y and signed amount in pixels (positive up). type takes ordinary text. key uses a key name
-    (letter, digit, return, escape, tab, arrow direction or space) and modifiers. mark only for highlighting.
+    scroll uses x,y and signed amount up to 1600 pixels (positive up). type takes ordinary text. key uses a key name
+    (return, tab, escape, space, arrows, pageup, pagedown, backspace).
+    Modifiers allowed: shift with arrows/return/tab, cmd with arrows/a/l/f/t/n/z/b/i/u/s/r/g/o/[/],
+    cmd+shift with n/s/z. Use type for printable text. mark only for highlighting.
     To launch a common app like Safari, Chrome, Calculator or Notes use open with text as the app name
     as the only action. wait takes amount in milliseconds from 1 to 2000. type accepts one line only.
     observe waits for a new screenshot. Set irrelevant fields to null. Stop each batch before a focus change
@@ -166,7 +175,7 @@ final class OperatorClient {
 
   func run(
     _ prompt: String, desktop: OperatorScreen, instructions: String, model: String, speed: String,
-    status: @escaping (String) -> Void
+    speech: SpeechConfirmation? = nil, firstAction: @escaping () -> Void = {}, status: @escaping (String) -> Void
   ) async throws -> String {
     cancel()
     let epoch = generation
@@ -191,7 +200,7 @@ final class OperatorClient {
     }
     guard let id = thread else { throw BridgeError("No Codex session returned.") }
     do {
-      return try await drive(desktop, status: status) { frame, index in
+      return try await drive(desktop, firstAction: firstAction, status: status) { frame, index in
         let task =
           index == 0
           ? "Preferences: \(instructions)\nRequest: \(prompt)" : "Check the result and continue."
@@ -213,6 +222,8 @@ final class OperatorClient {
         self.activeTurn = turn
         let data = try await self.server.output(turn) { try self.check(epoch) }
         self.activeTurn = nil
+        if let speech { try await speech.wait() }
+        try self.check(epoch)
         return try DesktopPlan.parse(data)
       }
     } catch {
@@ -227,7 +238,7 @@ final class OperatorClient {
   }
 
   func drive(
-    _ screen: OperatorScreen, status: (String) -> Void,
+    _ screen: OperatorScreen, firstAction: () -> Void = {}, status: (String) -> Void,
     plan: (Snapshot, Int) async throws -> DesktopPlan
   ) async throws -> String {
     let epoch = generation
@@ -240,6 +251,7 @@ final class OperatorClient {
       status("Checking screen · \(n + 1)")
       var completed = 0
       var executing = false
+      var count = 0
       do {
         var snapshot = try await screen.capture()
         try check(epoch)
@@ -247,6 +259,7 @@ final class OperatorClient {
         let batch = try await plan(snapshot, turn)
         turn += 1
         try check(epoch)
+        if turn == 1 { firstAction() }
         if batch.actions.isEmpty { return batch.message }
         try batch.validate(in: snapshot)
         let passive = batch.actions.allSatisfy { ["observe", "wait"].contains($0.op) }
@@ -264,6 +277,7 @@ final class OperatorClient {
           lastSteps = batch.actions
           repeats = 0
         }
+        count = batch.actions.count
         executing = true
         status(batch.message)
         for step in batch.actions {
@@ -271,13 +285,15 @@ final class OperatorClient {
           try await screen.perform(step, in: snapshot)
           completed += 1
         }
+        try check(epoch)
+        if batch.actions.allSatisfy({ $0.op == "mark" }) { return batch.message }
         feedback = ""
-        try await Task.sleep(for: .milliseconds(240))
+        try await Task.sleep(for: .milliseconds(passive ? 240 : batch.actions.last?.op == "open" ? 125 : 45))
       } catch is FocusChanged {
         interruptions += 1
         guard interruptions <= 3 else { throw FocusChanged() }
         if executing {
-          feedback = "Focus changed. Completed actions: \(completed). The next may be partial. Inspect before retrying."
+          feedback = "Focus changed. Completed actions: \(completed) of \(count). The next may be partial. Inspect before retrying."
         }
         try await Task.sleep(for: .milliseconds(120))
       }

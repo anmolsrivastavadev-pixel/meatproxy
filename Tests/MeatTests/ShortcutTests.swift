@@ -33,7 +33,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Flow.corrected("Type no, actually yes"),"Type no, actually yes")
         var phrase = PhraseWindow()
         phrase.accept("Open Safari and wait for me", start: 0, end: 1, final: false, now: 1)
-        XCTAssertNil(phrase.firstApp())
+        XCTAssertNil(phrase.firstNavigation())
     }
 
     @MainActor func testCancellationBeforeExecution() {

@@ -43,15 +43,22 @@ struct Snapshot {
 enum QuickCommand: Equatable {
     case open(String), search(String?, String), scroll(Int), locate(String, click: Bool)
 
-    static let launchTargets: Set<String> = [
-        "safari", "google chrome", "chrome", "firefox", "brave", "arc", "edge", "finder",
-        "calculator", "calcolatrice", "notes", "note", "music", "spotify", "google", "youtube",
-        "gmail", "google maps", "google drive", "github", "reddit", "wikipedia", "netflix",
-        "chatgpt", "linkedin", "calendar", "mail", "messages", "maps", "photos", "textedit"
+    static let aliases = [
+        "calendario": "Calendar", "calcolatrice": "Calculator", "contatti": "Contacts",
+        "foto": "Photos", "mappe": "Maps", "messaggi": "Messages", "musica": "Music",
+        "note": "Notes", "orologio": "Clock", "promemoria": "Reminders", "anteprima": "Preview",
+        "chrome": "Google Chrome", "google.com": "Google", "zoom": "zoom.us"
     ]
+    static let launchTargets: Set<String> = Set([
+        "safari", "google chrome", "firefox", "arc", "finder", "calculator", "notes", "music",
+        "spotify", "google", "youtube", "gmail", "google maps", "google drive", "chatgpt",
+        "calendar", "mail", "messages", "maps", "photos", "textedit", "slack", "whatsapp",
+        "telegram", "figma", "notion", "contacts", "clock", "reminders", "app store",
+        "pages", "numbers", "keynote", "preview", "zoom.us"
+    ]).union(aliases.keys)
 
     static func hasFollowup(_ input: String) -> Bool {
-        input.range(of: #"\b(?:then|poi|(?:and|e)\s+(?:open|click|select|play|type|scroll|press|close|apri|clicca|seleziona|scrivi|scorri|premi|chiudi))\b"#,
+        input.range(of: #"\b(?:then|poi|quindi|instead|actually|invece|anzi|(?:and|e)\s+(?:open|click|select|play|type|scroll|press|close|apri|clicca|seleziona|scrivi|scorri|premi|chiudi|send|save|show|tell|copy|go|read|write|summarize|find|choose|search|download|share|invia|salva|mostrami|dimmi|copia|vai|leggi))\b"#,
                     options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -64,20 +71,25 @@ enum QuickCommand: Equatable {
                 Range(hit.range(at: index), in: line).map { String(line[$0]) } ?? ""
             }
         }
-        if let parts = match(#"^(?:open|launch|apri) (.+?) (?:and then|e poi) ((?:search|cerca).+)$"#) {
-            return parse("open " + parts[0] + " and " + parts[1])
+        func search(_ query: String, in browser: String? = nil) -> Self? {
+            let clean = query.trimmingCharacters(in: CharacterSet(charactersIn: "., "))
+            guard (1...240).contains(clean.count), !hasFollowup(clean),
+                  clean.range(of: #"(?i)\b(and|or|then|e|poi|for|su|the|di|per)$"#, options: .regularExpression) == nil
+            else { return nil }
+            return .search(browser?.lowercased() == "google" ? nil : browser, clean)
+        }
+        if let parts = match(#"^(?:open|launch|apri) (safari|google chrome|chrome|google) (?:and(?: then)?|e(?: poi)?) ((?:search|cerca(?:mi)?) .+)$"#) {
+            if case .search(_, let query) = parse(parts[1]) { return search(query, in: parts[0]) }
+            let query = String(parts[1].drop(while: { !$0.isWhitespace }).dropFirst())
+            guard query.range(of: #"(?i)^(?:su|google|on)\b|^for$"#, options: .regularExpression) == nil else { return nil }
+            return search(query.replacingOccurrences(of: #"(?i)^for "#, with: "", options: .regularExpression), in: parts[0])
         }
         guard !hasFollowup(line) else { return nil }
-        if let fields = match(#"^(?:search(?: for)?|cerca(?:mi)?) (.+?) (?:on|su) google$"#) {
-            return .search(nil, fields[0])
+        if let fields = match(#"^(?:search(?: for)?|cerca(?:mi)?) (.+?) (?:on|su) google[.,]?$"#) {
+            return search(fields[0])
         }
-        if let fields = match(#"^(?:(?:open|launch|apri) (.+?) (?:and|e) )?(?:search(?: google)? for|google|cerca(?:mi)? su google) (.+)$"#) {
-            let browser = fields[0]
-            return .search(browser.isEmpty || browser.lowercased() == "google" ? nil : browser, fields[1])
-        }
-        if let fields = match(#"^(?:(?:open|launch|apri) (.+?) (?:and|e) )?(?:search|cerca(?:mi)?) (.+)$"#) {
-            guard fields[1].range(of: #"(?i)^(su|google|for|youtube|on)\b"#, options: .regularExpression) == nil else { return nil }
-            return .search(fields[0].isEmpty || fields[0].lowercased() == "google" ? nil : fields[0], fields[1])
+        if let fields = match(#"^(?:search google for|cerca(?:mi)? su google) (.+)$"#) {
+            return search(fields[0])
         }
         if let fields = match(#"^(?:scroll|scorri) (up|down|su|giù|in alto|in basso)[.!]?$"#) {
             return .scroll(["up", "su", "in alto"].contains(fields[0].lowercased()) ? 560 : -560)
@@ -87,9 +99,8 @@ enum QuickCommand: Equatable {
             guard !label.isEmpty else { return nil }
             return .locate(label, click: fields[0].lowercased().contains("clic"))
         }
-        if let fields = match(#"^(?:open|start|launch|go to|apri|avvia|vai su) (.+?)[.!]?$"#) {
-            guard !["terminal", "terminale", "iterm", "iterm2"].contains(fields[0].lowercased()),
-                  fields[0].range(of: #"(?i)\s(and|e)\b"#, options: .regularExpression) == nil else { return nil }
+        if let fields = match(#"^(?:open|launch|go to|apri|avvia|vai su) (.+?)[.!]?$"#) {
+            guard launchTargets.contains(fields[0].lowercased()) else { return nil }
             return .open(fields[0])
         }
         return nil
@@ -170,7 +181,8 @@ enum QuickCommand: Equatable {
         return nil
     }
 
-    func openApp(_ name: String) async throws {
+    func openApp(_ requested: String) async throws {
+        let name = QuickCommand.aliases[requested.lowercased()] ?? requested
         try Task.checkCancellation()
         if let app = application(name), let id = Bundle(url: app)?.bundleIdentifier, !protected(id) {
             _ = try await workspace.openApplication(at: app, configuration: .init())
@@ -233,7 +245,7 @@ enum QuickCommand: Equatable {
                 }
                 _ = try await workspace.open([url], withApplicationAt: app, configuration: .init())
             } else if !workspace.open(url) { throw DesktopError("Couldn’t open your browser.") }
-            return "Searched Google"
+            return "Google search · " + query
         case .scroll(let amount):
             _ = try activeApp()
             guard let location = CGEvent(source: nil)?.location else { throw DesktopError("Pointer unavailable.") }
@@ -251,7 +263,7 @@ enum QuickCommand: Equatable {
         }
     }
 
-    nonisolated private static func find(_ label: String, image: Data) async throws -> [CGPoint] {
+    nonisolated static func find(_ label: String, image: Data) async throws -> [CGPoint] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US", "it-IT"]
@@ -303,7 +315,7 @@ enum QuickCommand: Equatable {
 
     private func scroll(_ amount: Int, _ point: CGPoint) throws {
         guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
-        guard (-3000...3000).contains(amount), amount != 0,
+        guard (-1600...1600).contains(amount), amount != 0,
               let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                                   wheel1: Int32(amount), wheel2: 0, wheel3: 0) else {
             throw DesktopError("Invalid scroll distance.")

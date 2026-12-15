@@ -53,13 +53,13 @@ struct Strip: View {
                         Text(!flow.heard.isEmpty ? "Listening" : flow.busy ? flow.phase : "meatproxy")
                             .font(.headline).lineLimit(1)
                         Spacer()
-                        if flow.busy { Text(flow.began, style: .timer).monospacedDigit().fixedSize() }
+                        if flow.busy && flow.elapsed.isEmpty { Text(flow.began, style: .timer).monospacedDigit().fixedSize() }
                         else if flow.heard.isEmpty {
                             Text(flow.elapsed).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            Pad(symbol: "xmark", name: "Dismiss") {
+                            if !flow.busy { Pad(symbol: "xmark", name: "Dismiss") {
                                 flow.response = ""
                                 flow.mac.clearHighlight()
-                            }.frame(width: 18,height: 18)
+                            }.frame(width: 18,height: 18) }
                         }
                     }
                     if !flow.heard.isEmpty || !flow.response.isEmpty {
@@ -119,6 +119,7 @@ struct Console: View {
     let open: () -> Void
     let restart: () -> Void
     @State private var custom = false
+    @AppStorage("planDuringSpeech") private var planning = false
     @AppStorage("waitForSpeech") private var wait = false
     @AppStorage("instructions") private var notes = ""
     @AppStorage("dictation") private var language = "en-US"
@@ -148,7 +149,9 @@ struct Console: View {
                     }
                     Text("Install the matching language in System Settings → Keyboard → Dictation.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Toggle("Wait for the whole phrase before opening apps", isOn: $wait)
+                    Toggle("Wait before opening apps, tabs or scrolling", isOn: $wait)
+                    Toggle("Plan visual tasks during speech pauses", isOn: $planning)
+                    Text("Sends partial requests and screenshots to Codex. Actions wait for the final phrase.").font(.caption)
                     Toggle("Move the pointer slowly", isOn: $slow)
                     TextField("Codex model", text: $model, prompt: Text("Account default"))
                     Picker("Speed", selection: $speed) {
