@@ -134,7 +134,7 @@ struct Console: View {
     @ObservedObject var flow: Flow
     let open: () -> Void
     let restart: () -> Void
-    @State private var custom = false
+    @State var custom = false
     @AppStorage("planDuringSpeech") private var planning = true
     @AppStorage("waitForSpeech") private var wait = false
     @AppStorage("instructions") private var notes = ""
@@ -142,83 +142,121 @@ struct Console: View {
     @AppStorage("slowPointer") private var slow = false
     @AppStorage("speed") private var speed = "default"
     @AppStorage("model") private var model = ""
-    var body: some View {
-        VStack(spacing: 18) {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 6) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 92,height: 92)
-                    Text(custom ? "Preferences" : "meatproxy").font(.system(size: 32, weight: .bold, design: .rounded))
-                    if !custom { Text("Control your Mac with voice or text.").font(.title3).foregroundStyle(.secondary) }
-                }.frame(maxWidth: .infinity)
-                HStack {
-                    Pad(symbol: custom ? "chevron.left" : "slider.horizontal.3", name: custom ? "Setup" : "Preferences") {
-                        custom.toggle()
-                    }.frame(width: 36,height: 36).glassEffect(.regular, in: .circle)
-                    Text(flow.shortcut).font(.body.monospaced()).padding(8).background(.quaternary, in: Capsule())
+    @State private var details = false
+    private var chosen: VisualModel? { VisualModel.select(flow.models, preferred: model) }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Pad(symbol: custom ? "chevron.left" : "slider.horizontal.3",
+                    name: custom ? "Back" : "Preferences") {
+                    details = false
+                    custom.toggle()
+                }.frame(width: 37, height: 37).glassEffect(.regular, in: .circle)
+                Text(flow.shortcut).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    .padding(.vertical, 5).padding(.horizontal, 10).background(.quaternary, in: Capsule())
+            }.frame(height: 40)
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
+                .shadow(color: .blue.opacity(0.22), radius: 12, y: 6)
+            Text(custom ? "Preferences" : "meatproxy")
+                .font(.system(size: 33, weight: .bold, design: .rounded)).frame(height: 41).padding(.top, 10)
+            Text(custom ? (chosen?.id ?? "No visual model available") : "Control your Mac with voice or text.")
+                .font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(height: 24)
+        }
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Picker("Model speed", selection: Binding(
+                get: { chosen?.tier(speed) ?? "default" },
+                set: { speed = $0 }
+            )) {
+                Text("Standard").tag("default")
+                if chosen?.speeds.contains("priority") == true { Text("Fast").tag("priority") }
+                if chosen?.speeds.contains("ultrafast") == true { Text("Ultrafast").tag("ultrafast") }
+            }.pickerStyle(.segmented)
+            Text("Fast and Ultrafast can use more credits.").font(.caption).foregroundStyle(.secondary)
+            Picker("Dictation", selection: $language) {
+                Text("English (US)").tag("en-US")
+                Text("Italian").tag("it-IT")
+            }.disabled(flow.listening)
+            Toggle("Slow down the pointer", isOn: $slow)
+            Label("Automatic execution", systemImage: "bolt.fill").foregroundStyle(.secondary)
+            Text("Commands can click or type in the wrong place. Move the mouse to interrupt.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Custom instructions").fontWeight(.medium)
+            TextField("Example — Show me where to click", text: $notes, axis: .vertical)
+                .textFieldStyle(.roundedBorder).lineLimit(2...3)
+            Button("More options…") { details = true }
+                .popover(isPresented: $details) { extraOptions }
+        }.toggleStyle(.switch)
+    }
+
+    private var extraOptions: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button("Refresh") {
+                flow.refresh()
+                flow.connect()
+            }.disabled(flow.checking)
+            Picker("Visual model", selection: $model) {
+                Text("Automatic").tag("")
+                ForEach(flow.models, id: \.id) { item in Text(item.id).tag(item.id) }
+                if !model.isEmpty && !flow.models.contains(where: { $0.id == model }) {
+                    Text(model + " (unavailable)").tag(model)
                 }
             }
-            if custom {
-                Form {
-                    Picker("Dictation", selection: $language) {
-                        Text("English (US)").tag("en-US")
-                        Text("Italian").tag("it-IT")
-                    }.disabled(flow.listening)
-                    Text("Install the matching language in System Settings → Keyboard → Dictation.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Toggle("Wait before opening apps, tabs or scrolling", isOn: $wait)
-                    Toggle("Plan visual tasks during speech pauses", isOn: $planning)
-                    Text("Sends partial requests and screenshots to Codex. Actions wait for the final phrase.").font(.caption)
-                    Toggle("Move the pointer slowly", isOn: $slow)
-                    Picker("Visual model", selection: $model) {
-                        Text("Automatic").tag("")
-                        ForEach(flow.models, id: \.id) { item in Text(item.id).tag(item.id) }
-                        if !model.isEmpty && !flow.models.contains(where: { $0.id == model }) {
-                            Text(model + " (unavailable)").tag(model)
-                        }
-                    }
-                    .onChange(of: model) { _, selection in
-                        if let selected = VisualModel.select(flow.models, preferred: selection) {
-                            speed = selected.tier(speed)
-                        }
-                    }
-                    let chosen = VisualModel.select(flow.models, preferred: model)
-                    Picker("Model speed", selection: Binding(
-                        get: { chosen?.tier(speed) ?? "default" },
-                        set: { speed = $0 }
-                    )) {
-                        Text("Standard").tag("default")
-                        if chosen?.speeds.contains("priority") == true { Text("Fast").tag("priority") }
-                        if chosen?.speeds.contains("ultrafast") == true { Text("Ultrafast").tag("ultrafast") }
-                    }.pickerStyle(.segmented)
-                    Text("Priority modes require account support and may cost more.").font(.caption)
-                    Text("Instructions for visual tasks").bold()
-                    TextEditor(text: $notes).frame(height: 72).border(.quaternary)
-                }.formStyle(.grouped).scrollContentBackground(.hidden)
+            .onChange(of: model) { _, selection in
+                if let selected = VisualModel.select(flow.models, preferred: selection) {
+                    speed = selected.tier(speed)
+                }
+            }
+            Toggle("Wait before opening apps, tabs or scrolling", isOn: $wait)
+            Toggle("Plan visual tasks during speech pauses", isOn: $planning)
+            Text("Early planning can send unfinished requests and screenshots to Codex. Actions wait for the final phrase.")
+            Text("Install the dictation language in System Settings → Keyboard → Dictation.")
+                .foregroundStyle(.secondary)
+        }.padding().frame(width: 360).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var access: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            VStack(spacing: 8) {
+                row("ChatGPT", flow.accountInfo.isEmpty ? "Use your ChatGPT account" : flow.accountInfo,
+                    flow.signedIn, "Sign in") { flow.connect(login: true) }.disabled(flow.checking)
+                Divider()
+                row("Screen Recording", "See the main display", flow.canSee, "Allow") { flow.request(true) }
+                Divider()
+                row("Accessibility", "Click and type in apps", flow.canAct, "Allow") { flow.request(false) }
+            }.padding(.vertical, 12).padding(.horizontal, 17)
+                .background(.background.opacity(0.65), in: .rect(cornerRadius: 21))
+                .overlay(RoundedRectangle(cornerRadius: 21).stroke(.quaternary, lineWidth: 0.6))
+            if flow.canSee && flow.canAct {
+                Label("Screen recording and control enabled", systemImage: "checkmark.shield").foregroundStyle(.green)
             } else {
-                VStack(spacing: 14) {
-                    row("ChatGPT", flow.accountInfo, flow.signedIn, "Sign in") { flow.connect(login: true) }
-                        .disabled(flow.checking)
-                    Divider()
-                    row("Screen Recording", "See the main display", flow.canSee, "Allow") { flow.request(true) }
-                    Divider()
-                    row("Accessibility", "Click, type and scroll", flow.canAct, "Allow") { flow.request(false) }
-                }.padding(18).background(.background.secondary, in: .rect(cornerRadius: 20))
-                if !flow.canSee || !flow.canAct {
-                HStack {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
-                    Spacer()
-                    Button("Refresh") { flow.refresh(); flow.connect() }
-                    Button("Restart meatproxy", action: restart)
-                }
-                Text("If a checkmark is missing, remove the previous entry in Privacy & Security, add this copy and restart.")
-                    .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Label("Screen recording and control enabled", systemImage: "checkmark.shield").foregroundStyle(.green)
+                HStack(spacing: 12) {
+                    Text("Already enabled? Restart meatproxy. If a checkmark is missing, remove the old entry in System Settings and add this copy.")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack {
+                        Button("Restart meatproxy", action: restart)
+                        Button("Show in Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                        }.buttonStyle(.link)
+                    }.controlSize(.small)
                 }
             }
-            Spacer(minLength: 0)
-            Text("Actions run automatically. Visual tasks send screenshots to Codex. With early planning on, this can include unfinished speech during pauses. Move the mouse to interrupt or press Esc twice to end.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Commands run automatically. Visual tasks send requests and screenshots to Codex, including during pauses if early planning is on. Press Esc twice to end.")
+                .lineSpacing(2)
+        }.font(.system(size: 12)).foregroundStyle(.secondary)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Group {
+                if custom { options } else { access }
+            }.padding(.top, 23)
+            Spacer(minLength: 6)
             Button {
                 if custom { custom = false }
                 else if flow.signedIn { open() }
@@ -238,7 +276,10 @@ struct Console: View {
             }
             .disabled(flow.checking)
             .controlSize(.large).buttonStyle(.borderedProminent).tint(.blue)
-        }.padding(26).frame(width: 480,height: 635)
+            Text("Independent app · Sign-in via Codex").font(.caption).foregroundStyle(.secondary).padding(.top, 13)
+        }.padding(.horizontal, 30).padding(.top, 23).padding(.bottom, 20)
+        .frame(width: 480, height: 635)
+        .background(LinearGradient(colors: [.blue.opacity(0.09), .clear], startPoint: .top, endPoint: .center))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             flow.refresh()
         }
@@ -248,16 +289,16 @@ struct Console: View {
     }
     private func row(_ title: String, _ detail: String, _ ok: Bool, _ label: String,
                      action: @escaping () -> Void) -> some View {
-        HStack {
+        HStack(spacing: 13) {
             Image(systemName: title == "ChatGPT" ? "person.crop.circle" : title == "Accessibility" ? "cursorarrow.motionlines" : "macwindow")
-                .font(.title2).foregroundStyle(.secondary).frame(width: 30)
+                .font(.system(size: 19)).foregroundStyle(.secondary).frame(width: 28)
             VStack(alignment: .leading,spacing: 3) {
-                Text(title).bold()
-                Text(detail).foregroundStyle(.secondary).font(.callout).lineLimit(3).help(detail)
+                Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(.primary)
+                Text(detail).foregroundStyle(.secondary).font(.system(size: 12)).lineLimit(2).help(detail)
             }
             Spacer()
-            if ok { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title2) }
+            if ok { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title2).accessibilityLabel("Enabled") }
             else { Button(label, action: action) }
-        }
+        }.frame(minHeight: 46)
     }
 }

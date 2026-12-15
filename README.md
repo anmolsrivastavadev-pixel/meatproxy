@@ -43,7 +43,7 @@ mkdir ~/Applications/meatproxy &&
 | Dictation | Install English (US) or Italian in System Settings → Keyboard → Dictation. Pick the same language in Preferences and allow microphone access when you press the mic. |
 | Find onscreen text | Add the current app under Privacy & Security → Screen & System Audio Recording, in the screen recording list above the audio-only list. |
 | Click, scroll and type | Enable the current app under Privacy & Security → Accessibility. |
-| Visual tasks | Install a recent [Codex CLI](https://developers.openai.com/codex/cli/) with app-server support, sign in with ChatGPT and choose **Refresh**. You need an account with an image-capable model and both screen and accessibility permissions. |
+| Visual tasks | Install a recent [Codex CLI](https://developers.openai.com/codex/cli/) with app-server support, sign in with ChatGPT and choose **Preferences → More options → Refresh**. You need an account with an image-capable model and both screen and accessibility permissions. |
 
 The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `~/.local/bin` for Codex. Settings shows the detected shortcut. If Control–Space is taken, try Control–Option–Space or the waveform icon in the menu bar. Use **Show in Finder** to distinguish builds when updating permissions. Remove stale entries, add the current app and restart.
 
@@ -75,7 +75,7 @@ Use the chevron at the left of the bar for compact mode, preferences and session
 **Watch the screen while the app works.** Moving the mouse or typing in another app interrupts work when global input monitoring is available. Press **Esc twice within one second** to end a session and stop dictation. Stopping cannot undo completed actions.
 
 - The voice helper processes audio on this Mac. Transcribed requests can reach Codex. Apple dictation languages must be installed locally.
-- **Plan visual tasks during speech pauses** is on by default. Turn it off in Preferences to wait for the final phrase. Early planning can send an unfinished request and screenshot to Codex and use quota even if you change your mind. Visual actions wait for the matching final transcript.
+- **Plan visual tasks during speech pauses** is on by default. Turn it off in **Preferences → More options** to wait for the final phrase. Early planning can send an unfinished request and screenshot to Codex and use quota even if you change your mind. Visual actions wait for the matching final transcript.
 - Unmatched commands can fall back to visual control. That sends the request, preferences, front app name and main-display images to Codex in an ephemeral thread. Close private windows and hide notifications first. The app does not save screenshot files. Codex manages sign-in and service usage.
 - The app filters some sensitive windows, checks coordinates and focus, and caps a request at 48 rounds of up to 10 actions each. These checks can miss sensitive information. Avoid passwords, private messages, payments and irreversible tasks.
 - The visual planner uses structured responses. It can misunderstand a label or click the wrong target. New actions can occur without another confirmation. A change of focus can interrupt a sequence. The app checks the new screen before continuing. It stops after 60 seconds without progress, five successive action batches with no visible effect or six consecutive wait-only batches.
