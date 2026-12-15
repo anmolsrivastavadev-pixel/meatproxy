@@ -192,6 +192,42 @@ enum QuickCommand: Equatable {
         return nil
     }
 
+    static let sites = ["monkeytype": "monkeytype.com", "monkey type": "monkeytype.com", "google.com": "www.google.com", "google drive": "drive.google.com",
+                     "google maps": "maps.google.com", "youtube.com": "www.youtube.com", "youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com",
+                     "github": "github.com", "reddit": "reddit.com", "wikipedia": "wikipedia.org",
+                     "netflix": "netflix.com", "chatgpt": "chatgpt.com", "linkedin": "linkedin.com"]
+
+    // Resolve only a complete user command. Model-generated open steps retain
+    // their separate allowlist, and partial speech cannot launch arbitrary apps.
+    enum Destination: Equatable {
+        case application(String), website(URL), store(URL)
+    }
+
+    func destination(_ input: String) -> Destination? {
+        let line = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = line.lowercased()
+        guard let prefix = ["open ", "launch ", "go to ", "visit ", "apri ", "vai su ", "install "]
+            .first(where: { lower.hasPrefix($0) }) else { return nil }
+        let name = String(line.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: " .!"))
+        guard !name.isEmpty, name.count <= 2048 else { return nil }
+        if prefix == "install " {
+            guard name.count <= 100, !QuickCommand.hasFollowup(name) else { return nil }
+            var store = URLComponents(string: "macappstore://apps.apple.com/search")
+            store?.queryItems = [URLQueryItem(name: "term", value: name)]
+            return store?.url.map(Destination.store)
+        }
+        if name.count <= 128, let app = application(name),
+           let id = Bundle(url: app)?.bundleIdentifier, !protected(id) {
+            return .application(name)
+        }
+        let target = Self.sites[name.lowercased()] ?? name
+        guard target.range(of: #"(?i)\A(?:https://)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?:[/?#][^\s\\]*)?\z"#,
+                           options: .regularExpression) != nil,
+              let url = URL(string: target.lowercased().hasPrefix("https://") ? target : "https://" + target),
+              url.host != nil else { return nil }
+        return .website(url)
+    }
+
     func openApp(_ requested: String) async throws {
         let name = QuickCommand.aliases[requested.lowercased()] ?? requested
         try Task.checkCancellation()
@@ -200,11 +236,7 @@ enum QuickCommand: Equatable {
             catch { try Task.checkCancellation(); throw LaunchUnavailable() }
             return
         }
-        let sites = ["google.com": "www.google.com", "google drive": "drive.google.com",
-                     "google maps": "maps.google.com", "youtube.com": "www.youtube.com", "youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com",
-                     "github": "github.com", "reddit": "reddit.com", "wikipedia": "wikipedia.org",
-                     "netflix": "netflix.com", "chatgpt": "chatgpt.com", "linkedin": "linkedin.com"]
-        guard let host = sites[name.lowercased()], let url = URL(string: "https://" + host),
+        guard let host = Self.sites[name.lowercased()], let url = URL(string: "https://" + host),
               workspace.open(url) else { throw LaunchUnavailable() }
     }
 
@@ -271,7 +303,19 @@ enum QuickCommand: Equatable {
                                    x: Int(center.x * CGFloat(frame.width)), y: Int(center.y * CGFloat(frame.height)))
             try await perform(step, in: frame)
             return (click ? "Clicked " : "Highlighted ") + label
-        case nil: return nil
+        case nil:
+            switch destination(prompt) {
+            case .application(let name):
+                try await openApp(name)
+                return "Opened " + name
+            case .website(let url):
+                guard workspace.open(url) else { throw LaunchUnavailable() }
+                return "Opened " + (url.host ?? url.absoluteString)
+            case .store(let url):
+                guard workspace.open(url) else { throw DesktopError("Could not open the App Store.") }
+                return "Check the publisher and approve the download in the App Store."
+            case nil: return nil
+            }
         }
     }
 

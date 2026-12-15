@@ -48,6 +48,10 @@ The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `
 | Command | How it works |
 | --- | --- |
 | Open Notes | Launches an installed app locally. |
+| Open Discord | Looks for the named app in standard Applications folders, even when it is closed. |
+| Open Monkey Type | Opens monkeytype.com in the default browser. |
+| Visit example.org | Opens an explicit HTTPS domain, including optional paths. Use the domain for unfamiliar sites. |
+| Install GarageBand | Opens an App Store search. Review the developer and price before approving the download. |
 | Open Safari and search Google for the Northern Lights | Sends your query to Google in Safari. |
 | New tab | Sends Command–T to the focused app. Arrow commands like “right arrow” also work locally. |
 | Search YouTube for piano lessons | Opens a YouTube search URL directly. |
