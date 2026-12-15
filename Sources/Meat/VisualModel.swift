@@ -19,6 +19,13 @@ struct VisualModel: Equatable {
         return models.first { $0.id == "gpt-6.2-sol" } ?? models.first
     }
 
+    static func reconcileSpeed(_ models: [Self], preferences: UserDefaults) {
+        guard let saved = preferences.string(forKey: "speed"),
+              let selected = select(models, preferred: preferences.string(forKey: "model") ?? "") else { return }
+        let resolved = selected.tier(saved)
+        if saved != resolved { preferences.set(resolved, forKey: "speed") }
+    }
+
     func tier(_ setting: String) -> String {
         let choice = setting == "fast" ? "priority" : setting
         return speeds.contains(choice) ? choice : "default"

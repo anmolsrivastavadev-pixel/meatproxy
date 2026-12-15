@@ -154,8 +154,8 @@ struct Console: View {
                 Form {
                     Picker("Dictation", selection: $language) {
                         Text("English (US)").tag("en-US")
-                        Text("Italiano").tag("it-IT")
-                    }
+                        Text("Italian").tag("it-IT")
+                    }.disabled(flow.listening)
                     Text("Install the matching language in System Settings → Keyboard → Dictation.")
                         .font(.caption).foregroundStyle(.secondary)
                     Toggle("Wait before opening apps, tabs or scrolling", isOn: $wait)
@@ -167,6 +167,11 @@ struct Console: View {
                         ForEach(flow.models, id: \.id) { item in Text(item.id).tag(item.id) }
                         if !model.isEmpty && !flow.models.contains(where: { $0.id == model }) {
                             Text(model + " (unavailable)").tag(model)
+                        }
+                    }
+                    .onChange(of: model) { _, selection in
+                        if let selected = VisualModel.select(flow.models, preferred: selection) {
+                            speed = selected.tier(speed)
                         }
                     }
                     let chosen = VisualModel.select(flow.models, preferred: model)

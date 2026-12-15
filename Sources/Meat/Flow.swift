@@ -198,6 +198,7 @@ struct EscapePair {
                 if login { try await client.login() }
                 signedIn = try await client.connect()
                 models = client.visualModels
+                VisualModel.reconcileSpeed(models, preferences: .standard)
                 prepareSession()
                 accountInfo = signedIn ? "Connected through Codex" : "Sign in for visual tasks"
             } catch {
