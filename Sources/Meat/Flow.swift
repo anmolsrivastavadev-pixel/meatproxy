@@ -66,6 +66,7 @@ struct EscapePair {
     private var signIn: Task<Void, Never>?
     private var preview: SpeechConfirmation?
     private var executedLead: NavigationLead?
+    private var inputStart: TimeInterval = 0
     private var earlyLaunch: Task<Void, Never>?
     private var ticket = UUID()
     private var inFlightRequest: String?
@@ -137,6 +138,7 @@ struct EscapePair {
         voice.early = { [weak self] lead in
             guard let self, self.signedIn, !self.busy, self.listening, self.earlyLaunch == nil,
                   !UserDefaults.standard.bool(forKey: "waitForSpeech") else { return }
+            self.inputStart = ProcessInfo.processInfo.systemUptime
             self.speechAction = lead.feedback
             self.openingTimeout = Task {
                 do { try await Task.sleep(for: .seconds(12)) } catch { return }
@@ -333,6 +335,7 @@ struct EscapePair {
         mac.clearHighlight()
         elapsed = ""
         began = Date()
+        if earlyLaunch == nil { inputStart = ProcessInfo.processInfo.systemUptime }
         busy = true
         response = ""
         phase = text
@@ -422,6 +425,9 @@ struct EscapePair {
         if event.type == .keyDown && event.keyCode == 53 {
             escape(at: event.timestamp)
         } else if canInterrupt {
+            // AppKit may deliver an earlier scroll after the command bar gives up focus.
+            // Preserve immediate takeover for current input and events without timestamps.
+            if event.type == .scrollWheel, event.timestamp > 0, event.timestamp < inputStart { return }
             if event.type == .mouseMoved && abs(event.deltaX) + abs(event.deltaY) < 2 { return }
             stop()
             response = "You took control."
