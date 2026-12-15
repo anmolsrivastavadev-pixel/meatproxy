@@ -112,7 +112,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.1"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.2"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -338,10 +338,10 @@ final class OperatorClient {
       } else if !passive && actions == blocked {
         issue = "Skipped duplicate actions on an unchanged screen."
       } else {
-        status(batch.message)
         do {
           for step in actions {
             try check(epoch)
+            status(step.progressLabel)
             if step.op != "observe" { try await screen.perform(step, in: frame) }
             completed += 1
             if !step.isPassive { try await Task.sleep(for: .milliseconds(screen.slow ? 210 : 30)) }
@@ -363,6 +363,7 @@ final class OperatorClient {
         continue
       }
       if actions.allSatisfy({ $0.op == "mark" }) { return batch.message }
+      status("Checking the result")
       if !passive {
         try await Task.sleep(for: .milliseconds(actions.last?.op == "open" ? 125 : 45))
       }
@@ -379,6 +380,7 @@ final class OperatorClient {
           guard stalled <= 4 else { throw BridgeError("No visible progress after five attempts.") }
         }
       } else {
+        fresh.feedback = "Screen updated after \(completed) actions. Verify the result and continue any remaining steps."
         blocked = []
         stalled = 0
         retries = 0

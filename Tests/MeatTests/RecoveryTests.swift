@@ -33,12 +33,52 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(screen.captures, 2)
     }
 
+    func testProgressLabels() {
+        let cases: [(DesktopStep, String)] = [
+            (.init(op: "open", text: "Safari"), "Open Safari"),
+            (.init(op: "key", key: "l", modifiers: ["cmd"]), "Press cmd+l"),
+            (.init(op: "click", text: "Safari"), "Click “Safari”"),
+            (.init(op: "type", text: "Safari"), "Type “Safari”"),
+            (.init(op: "rightClick", x: 50, y: 60), "Right-click at 50, 60"),
+            (.init(op: "doubleClick", x: 50, y: 60), "Double-click at 50, 60"),
+            (.init(op: "mark", text: "Safari"), "Safari"),
+            (.init(op: "observe"), "Checking the screen"),
+            (.init(op: "move", x: 50, y: 60), "Move the pointer to 50, 60"),
+            (.init(op: "drag", x: 50, y: 60, toX: 100, toY: 120), "Drag from 50, 60 to 100, 120"),
+            (.init(op: "scroll", amount: 100), "Scroll up"),
+            (.init(op: "wait", amount: 100), "Wait 100 ms")
+        ]
+        for (step, expected) in cases { XCTAssertEqual(step.progressLabel, expected) }
+    }
+
+    @MainActor func testClickTraceAndDuplicate() async throws {
+        let screen = ScriptedScreen()
+        var progress = [String]()
+        let start = Date()
+        _ = try await OperatorClient().drive(screen, status: { progress.append($0) }) { snapshot, turn in
+            if turn == 1 {
+                XCTAssertEqual(screen.captures, 3)
+                XCTAssertTrue(snapshot.feedback.contains("No visible change"))
+                print("Frozen click duration", Date().timeIntervalSince(start))
+            }
+            if turn == 2 {
+                XCTAssertTrue(snapshot.feedback.contains("duplicate"))
+                return DesktopPlan(actions: [], message: "Finished")
+            }
+            return DesktopPlan(actions: [.init(op: "click", x: 5, y: 6)], message: "Generic")
+        }
+        XCTAssertEqual(screen.steps, ["click"])
+        XCTAssertEqual(screen.captures, 4)
+        XCTAssertEqual(progress.filter { !$0.hasPrefix("Checking screen ·") }, ["Click at 5, 6", "Checking the result"])
+    }
+
     @MainActor func testDelayedPaintUsesFreshFrameBeforeCallingPlanner() async throws {
         let screen = ScriptedScreen()
         screen.changedAt = 3
         _ = try await OperatorClient().drive(screen, status: { _ in }) { snapshot, turn in
             if turn == 0 { return DesktopPlan(actions: [.init(op: "click", x: 1, y: 1)], message: "Click") }
             XCTAssertEqual(snapshot.jpeg, Data([1]))
+            XCTAssertTrue(snapshot.feedback.contains("Screen updated"))
             XCTAssertEqual(turn, 1)
             return DesktopPlan(actions: [], message: "Ready")
         }

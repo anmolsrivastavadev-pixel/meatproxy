@@ -4,6 +4,25 @@ import Vision
 
 struct DesktopStep: Codable, Equatable {
     var isPassive: Bool { ["mark", "observe", "wait"].contains(op) }
+    var progressLabel: String {
+        let point = "\(x ?? 0), \(y ?? 0)"
+        let value = text ?? ""
+        switch op {
+        case "open": return "Open " + value
+        case "key": return "Press " + ((modifiers ?? []) + [key ?? ""]).joined(separator: "+")
+        case "click": return text.map { "Click “\($0)”" } ?? "Click at " + point
+        case "rightClick": return "Right-click at " + point
+        case "doubleClick": return "Double-click at " + point
+        case "move": return "Move the pointer to " + point
+        case "drag": return "Drag from \(point) to \(toX ?? 0), \(toY ?? 0)"
+        case "scroll": return (amount ?? 0) > 0 ? "Scroll up" : "Scroll down"
+        case "wait": return "Wait \(amount ?? 0) ms"
+        case "type": return "Type “\(value)”"
+        case "mark": return value
+        default: return "Checking the screen"
+        }
+    }
+
     var op: String
     var x, y, toX, toY, amount: Int?
     var text, key: String?
