@@ -112,7 +112,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.2"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.3"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -356,9 +356,8 @@ final class OperatorClient {
       if let issue {
         retries += 1
         guard retries <= 3 else { throw BridgeError("No visible progress after three retries. " + issue) }
-        let fresh = try await observe()
-        if !fresh.sameDisplay(as: frame) { blocked = [] }
-        frame = fresh
+        // A different window during error recovery does not confirm the previous click.
+        frame = try await observe()
         frame.feedback = "\(issue) Completed actions: \(completed) of \(actions.count). Inspect before continuing. Do not repeat finished steps."
         continue
       }
@@ -382,7 +381,7 @@ final class OperatorClient {
       } else {
         fresh.feedback = "Screen updated after \(completed) actions. Verify the result and continue any remaining steps."
         blocked = []
-        stalled = 0
+        if !passive { stalled = 0 }
         retries = 0
       }
       frame = fresh

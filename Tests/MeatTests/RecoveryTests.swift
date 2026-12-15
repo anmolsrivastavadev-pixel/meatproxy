@@ -6,6 +6,7 @@ import XCTest
     var steps: [String] = []
     var changedAt = Int.max
     var focusLosses = 0
+    var loseFocusOnMove = false
     func capture() async throws -> Snapshot {
         captures += 1
         if focusLosses > 0 {
@@ -16,6 +17,10 @@ import XCTest
                         app: "Test", bounds: CGRect(x: 0, y: 0, width: 20, height: 20))
     }
     func perform(_ step: DesktopStep, in frame: Snapshot) async throws {
+        if loseFocusOnMove && step.op == "move" {
+            changedAt = captures + 1
+            throw FocusChanged()
+        }
         steps.append(step.op)
         if step.op == "open" { throw LaunchUnavailable() }
     }
@@ -31,6 +36,36 @@ final class RecoveryTests: XCTestCase {
         }
         XCTAssertTrue(screen.steps.isEmpty)
         XCTAssertEqual(screen.captures, 2)
+    }
+
+    @MainActor func testFocusRecoveryKeepsDuplicateGuard() async throws {
+        let screen = ScriptedScreen()
+        screen.loseFocusOnMove = true
+        let ops = ["click", "move", "click", "observe", "click"]
+        _ = try await OperatorClient().drive(screen, status: { _ in }) { snapshot, turn in
+            if turn == 2 {
+                XCTAssertEqual(snapshot.jpeg, Data([1]))
+                XCTAssertTrue(snapshot.feedback.contains("Focus changed"))
+            }
+            if turn == 3 || turn == 5 { XCTAssertTrue(snapshot.feedback.contains("duplicate")) }
+            guard turn < ops.count else { return DesktopPlan(actions: [], message: "Done") }
+            return DesktopPlan(actions: [.init(op: ops[turn], x: 5, y: 6)], message: "")
+        }
+        XCTAssertEqual(screen.steps, ["click"])
+        XCTAssertEqual(screen.captures, 7)
+    }
+
+    @MainActor func testConfirmedUpdateAllowsRepeatClick() async throws {
+        let screen = ScriptedScreen()
+        screen.changedAt = 4
+        _ = try await OperatorClient().drive(screen, status: { _ in }) { snapshot, turn in
+            if turn == 2 { XCTAssertTrue(snapshot.feedback.contains("Screen updated")) }
+            guard turn < 3 else { return DesktopPlan(actions: [], message: "Done") }
+            let op = turn == 1 ? "observe" : "click"
+            return DesktopPlan(actions: [.init(op: op, x: 5, y: 6)], message: "")
+        }
+        XCTAssertEqual(screen.steps, ["click", "click"])
+        XCTAssertEqual(screen.captures, 6)
     }
 
     func testProgressLabels() {
@@ -96,6 +131,23 @@ final class RecoveryTests: XCTestCase {
         }
         XCTAssertEqual(screen.steps, ["open"])
         XCTAssertEqual(screen.captures, 5)
+    }
+
+    @MainActor func testPassiveRefreshDoesNotResetIneffectiveClickLimit() async throws {
+        let screen = ScriptedScreen()
+        do {
+            _ = try await OperatorClient().drive(screen, status: { _ in }) { _, turn in
+                if turn.isMultiple(of: 2) {
+                    return DesktopPlan(actions: [.init(op: "click", x: 5, y: 6)], message: "")
+                }
+                screen.changedAt = turn % 4 == 1 ? screen.captures + 1 : Int.max
+                return DesktopPlan(actions: [.init(op: "observe")], message: "")
+            }
+            XCTFail("Expected the fifth ineffective click to end the task")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("progress"))
+            XCTAssertEqual(screen.steps, Array(repeating: "click", count: 5))
+        }
     }
 
     @MainActor func testChangingActionsCannotLoopOnFrozenWindow() async throws {

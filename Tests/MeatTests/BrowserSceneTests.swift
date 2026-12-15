@@ -62,6 +62,45 @@ import XCTest
 }
 
 final class BrowserSceneTests: XCTestCase {
+    @MainActor func testOfflineNavigationAndPlannerFailureAfterSubmission() async throws {
+        enum Failure: Error { case quota, unexpectedTurn }
+        for racer in [true, false] {
+            let address = racer ? "https://play.typeracer.com/" : "https://monkeytype.com"
+            let scene = BrowserScene()
+            scene.racer = racer
+            let client = OperatorClient()
+            defer { client.close() }
+            do {
+                let reply = try await client.drive(scene, status: { _ in }) { frame, turn in
+                    switch turn {
+                    case 0:
+                        XCTAssertEqual(frame.app, "Finder")
+                        return DesktopPlan(actions: [.init(op: "open", text: "Safari")], message: "Open")
+                    case 1:
+                        XCTAssertEqual(frame.app, "Safari")
+                        return DesktopPlan(actions: [
+                            .init(op: "key", key: "l", modifiers: ["cmd"]),
+                            .init(op: "type", text: address),
+                            .init(op: "key", key: "return")
+                        ], message: "Navigate")
+                    case 2:
+                        XCTAssertTrue(scene.verified)
+                        XCTAssertTrue(frame.feedback.contains("Screen updated"))
+                        if racer { throw Failure.quota }
+                        return DesktopPlan(actions: [], message: "Loaded")
+                    default: throw Failure.unexpectedTurn
+                    }
+                }
+                XCTAssertFalse(racer)
+                XCTAssertEqual(reply, "Loaded")
+            } catch Failure.quota {
+                XCTAssertTrue(racer)
+            }
+            XCTAssertTrue(scene.loaded)
+            XCTAssertEqual(scene.events, ["open Safari", "key l", "type " + address, "key return"])
+        }
+    }
+
     @MainActor func testWebsiteThroughFinalObservation() async throws {
         guard ProcessInfo.processInfo.environment["MEATPROXY_CHECK_VISION"] == "1" else {
             throw XCTSkip("Opt in to send a synthetic browser to Codex.")
