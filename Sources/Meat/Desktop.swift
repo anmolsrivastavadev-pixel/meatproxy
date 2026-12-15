@@ -3,6 +3,7 @@ import ScreenCaptureKit
 import Vision
 
 struct DesktopStep: Codable, Equatable {
+    var isPassive: Bool { ["mark", "observe", "wait"].contains(op) }
     var op: String
     var x, y, toX, toY, amount: Int?
     var text, key: String?
@@ -12,6 +13,10 @@ struct DesktopStep: Codable, Equatable {
 private struct DesktopError: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
+}
+
+struct LaunchUnavailable: LocalizedError {
+    var errorDescription: String? { "The requested app is unavailable." }
 }
 
 struct FocusChanged: LocalizedError {
@@ -26,6 +31,11 @@ struct Snapshot {
     var pid: pid_t = -1
     var bounds: CGRect = .zero
     var excluded: [CGRect] = []
+
+    func sameDisplay(as other: Snapshot) -> Bool {
+        pid == other.pid && app == other.app && bounds == other.bounds &&
+            width == other.width && height == other.height && jpeg == other.jpeg
+    }
 
     func point(_ x: Int?, _ y: Int?) throws -> CGPoint {
         guard let x, let y, (0..<width).contains(x), (0..<height).contains(y), !bounds.isEmpty else {
@@ -58,7 +68,7 @@ enum QuickCommand: Equatable {
     ]).union(aliases.keys)
 
     static func hasFollowup(_ input: String) -> Bool {
-        input.range(of: #"\b(?:then|poi|quindi|instead|actually|invece|anzi|(?:and|e)\s+(?:open|click|select|play|type|scroll|press|close|apri|clicca|seleziona|scrivi|scorri|premi|chiudi|send|save|show|tell|copy|go|read|write|summarize|find|choose|search|download|share|invia|salva|mostrami|dimmi|copia|vai|leggi))\b"#,
+        input.range(of: #"\b(?:then|poi|quindi|instead|actually|invece|anzi|(?:and|e)\s+(?:open|click|select|play|type|scroll|press|close|apri|clicca|seleziona|scrivi|scorri|premi|chiudi|send|save|show|tell|copy|go|read|write|summarize|find|choose|search|download|share|book|buy|pay|submit|invia|salva|mostrami|dimmi|copia|vai|leggi))\b"#,
                     options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -74,7 +84,8 @@ enum QuickCommand: Equatable {
         func search(_ query: String, in browser: String? = nil) -> Self? {
             let clean = query.trimmingCharacters(in: CharacterSet(charactersIn: "., "))
             guard (1...240).contains(clean.count), !hasFollowup(clean),
-                  clean.range(of: #"(?i)\b(and|or|then|e|poi|for|su|the|di|per)$"#, options: .regularExpression) == nil
+                  let last = clean.split(whereSeparator: { $0.isWhitespace }).last,
+                  !PhraseWindow.needsObject.contains(last.lowercased().trimmingCharacters(in: .punctuationCharacters))
             else { return nil }
             return .search(browser?.lowercased() == "google" ? nil : browser, clean)
         }
@@ -85,10 +96,10 @@ enum QuickCommand: Equatable {
             return search(query.replacingOccurrences(of: #"(?i)^for "#, with: "", options: .regularExpression), in: parts[0])
         }
         guard !hasFollowup(line) else { return nil }
-        if let fields = match(#"^(?:search(?: for)?|cerca(?:mi)?) (.+?) (?:on|su) google[.,]?$"#) {
+        if let fields = match(#"^(?:search google for|cerca(?:mi)? su google) (.+)$"#) {
             return search(fields[0])
         }
-        if let fields = match(#"^(?:search google for|cerca(?:mi)? su google) (.+)$"#) {
+        if let fields = match(#"^(?:search(?: for)?|cerca(?:mi)?) (.+?) (?:on|su) google[.,]?$"#) {
             return search(fields[0])
         }
         if let fields = match(#"^(?:scroll|scorri) (up|down|su|giù|in alto|in basso)[.!]?$"#) {
@@ -96,7 +107,7 @@ enum QuickCommand: Equatable {
         }
         if let fields = match(#"^(highlight|mark|evidenzia|mostrami dove si trova|click(?: on)?|clicca(?: su)?|fai clic su) (.+)$"#) {
             let label = fields[1].trimmingCharacters(in: CharacterSet(charactersIn: " «»“”\""))
-            guard !label.isEmpty else { return nil }
+            guard (1...65).contains(label.count), !["click on", "clicca su"].contains(line.lowercased()) else { return nil }
             return .locate(label, click: fields[0].lowercased().contains("clic"))
         }
         if let fields = match(#"^(?:open|launch|go to|apri|avvia|vai su) (.+?)[.!]?$"#) {
@@ -185,7 +196,8 @@ enum QuickCommand: Equatable {
         let name = QuickCommand.aliases[requested.lowercased()] ?? requested
         try Task.checkCancellation()
         if let app = application(name), let id = Bundle(url: app)?.bundleIdentifier, !protected(id) {
-            _ = try await workspace.openApplication(at: app, configuration: .init())
+            do { _ = try await workspace.openApplication(at: app, configuration: .init()) }
+            catch { try Task.checkCancellation(); throw LaunchUnavailable() }
             return
         }
         let sites = ["google.com": "www.google.com", "google drive": "drive.google.com",
@@ -193,7 +205,7 @@ enum QuickCommand: Equatable {
                      "github": "github.com", "reddit": "reddit.com", "wikipedia": "wikipedia.org",
                      "netflix": "netflix.com", "chatgpt": "chatgpt.com", "linkedin": "linkedin.com"]
         guard let host = sites[name.lowercased()], let url = URL(string: "https://" + host),
-              workspace.open(url) else { throw DesktopError("Couldn’t find \(name).") }
+              workspace.open(url) else { throw LaunchUnavailable() }
     }
 
     func local(_ prompt: String) async throws -> String? {
@@ -265,12 +277,14 @@ enum QuickCommand: Equatable {
 
     nonisolated static func find(_ label: String, image: Data) async throws -> [CGPoint] {
         let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
+        request.recognitionLevel = .fast
+        request.minimumTextHeight = 0.006
+        request.usesLanguageCorrection = false
         request.recognitionLanguages = ["en-US", "it-IT"]
         try VNImageRequestHandler(data: image).perform([request])
         return (request.results ?? []).compactMap { observation in
             guard let text = observation.topCandidates(1).first?.string,
-                  text.localizedCaseInsensitiveCompare(label) == .orderedSame else { return nil }
+                  text.trimmingCharacters(in: .whitespacesAndNewlines).compare(label, options: [.widthInsensitive, .caseInsensitive]) == .orderedSame else { return nil }
             return CGPoint(x: observation.boundingBox.midX, y: 1 - observation.boundingBox.midY)
         }
     }

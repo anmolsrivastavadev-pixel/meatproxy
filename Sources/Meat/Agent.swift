@@ -87,9 +87,11 @@ struct DesktopPlan: Decodable {
 
 @MainActor
 protocol OperatorScreen {
+  var slow: Bool { get }
   func capture() async throws -> Snapshot
   func perform(_ step: DesktopStep, in frame: Snapshot) async throws
 }
+extension OperatorScreen { var slow: Bool { false } }
 extension MacDesktop: OperatorScreen {}
 
 /// Separate the local event loop from the remote planner so tests never capture a user's screen.
@@ -107,7 +109,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.2"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.3"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -242,61 +244,84 @@ final class OperatorClient {
     plan: (Snapshot, Int) async throws -> DesktopPlan
   ) async throws -> String {
     let epoch = generation
-    var previous: Snapshot?
-    var lastSteps = [DesktopStep]()
-    var repeats = 0, interruptions = 0, observations = 0, turn = 0
-    var feedback = ""
-    for n in 0..<48 {
-      try check(epoch)
-      status("Checking screen · \(n + 1)")
-      var completed = 0
-      var executing = false
-      var count = 0
-      do {
-        var snapshot = try await screen.capture()
+    func observe() async throws -> Snapshot {
+      for attempt in 0...3 {
         try check(epoch)
-        snapshot.feedback = feedback
-        let batch = try await plan(snapshot, turn)
-        turn += 1
-        try check(epoch)
-        if turn == 1 { firstAction() }
-        if batch.actions.isEmpty { return batch.message }
-        try batch.validate(in: snapshot)
-        let passive = batch.actions.allSatisfy { ["observe", "wait"].contains($0.op) }
-        observations = passive ? observations + 1 : 0
-        guard observations <= 6 else { throw BridgeError("No visible progress after waiting.") }
-        if !passive, let prior = previous, prior.pid == snapshot.pid, prior.app == snapshot.app,
-           prior.bounds == snapshot.bounds, prior.jpeg == snapshot.jpeg, lastSteps == batch.actions {
-          repeats += 1
-          guard repeats < 2 else { throw BridgeError("No visible progress. Check the screen before retrying.") }
-          feedback = "Skipped duplicate actions on an unchanged screen. Try another approach or stop."
-          continue
+        do { return try await screen.capture() }
+        catch is FocusChanged where attempt < 3 {
+          try await Task.sleep(for: .milliseconds(75))
         }
-        if !passive {
-          previous = snapshot
-          lastSteps = batch.actions
-          repeats = 0
-        }
-        count = batch.actions.count
-        executing = true
-        status(batch.message)
-        for step in batch.actions {
-          try check(epoch)
-          try await screen.perform(step, in: snapshot)
-          completed += 1
-        }
-        try check(epoch)
-        if batch.actions.allSatisfy({ $0.op == "mark" }) { return batch.message }
-        feedback = ""
-        try await Task.sleep(for: .milliseconds(passive ? 240 : batch.actions.last?.op == "open" ? 125 : 45))
-      } catch is FocusChanged {
-        interruptions += 1
-        guard interruptions <= 3 else { throw FocusChanged() }
-        if executing {
-          feedback = "Focus changed. Completed actions: \(completed) of \(count). The next may be partial. Inspect before retrying."
-        }
-        try await Task.sleep(for: .milliseconds(120))
       }
+      throw FocusChanged()
+    }
+
+    var frame = try await observe()
+    var blocked = [DesktopStep]()
+    var stalled = 0, retries = 0, idle = 0
+    for turn in 0..<48 {
+      try check(epoch)
+      status("Checking screen · \(turn + 1)")
+      let batch = try await plan(frame, turn)
+      try check(epoch)
+      if turn == 0 { firstAction() }
+      let actions = batch.actions
+      if actions.isEmpty { return batch.message }
+      try batch.validate(in: frame)
+      let passive = actions.allSatisfy { $0.isPassive }
+      idle = passive ? idle + 1 : 0
+      guard idle <= 6 else { throw BridgeError("No visible progress after waiting.") }
+
+      var completed = 0
+      var issue: String?
+      if !passive && actions == blocked {
+        issue = "Skipped duplicate actions on an unchanged screen."
+      } else {
+        status(batch.message)
+        do {
+          for step in actions {
+            try check(epoch)
+            if step.op != "observe" { try await screen.perform(step, in: frame) }
+            completed += 1
+            if !step.isPassive { try await Task.sleep(for: .milliseconds(screen.slow ? 210 : 30)) }
+          }
+        } catch is FocusChanged {
+          issue = "Focus changed. The interrupted step may be partial."
+        } catch is LaunchUnavailable {
+          issue = "App unavailable. Look for an installed alternative."
+        }
+      }
+      try check(epoch)
+      if let issue {
+        retries += 1
+        guard retries <= 3 else { throw BridgeError("No visible progress after three retries. " + issue) }
+        let fresh = try await observe()
+        if !fresh.sameDisplay(as: frame) { blocked = [] }
+        frame = fresh
+        frame.feedback = "\(issue) Completed actions: \(completed) of \(actions.count). Inspect before continuing. Do not repeat finished steps."
+        continue
+      }
+      if actions.allSatisfy({ $0.op == "mark" }) { return batch.message }
+      if !passive {
+        try await Task.sleep(for: .milliseconds(actions.last?.op == "open" ? 125 : 45))
+      }
+      var fresh = try await observe()
+      if !passive && fresh.sameDisplay(as: frame) {
+        try await Task.sleep(for: .milliseconds(155))
+        fresh = try await observe()
+      }
+      if fresh.sameDisplay(as: frame) {
+        fresh.feedback = "No visible change after \(completed) actions. Check the result before proceeding."
+        if !passive {
+          blocked = actions
+          stalled += 1
+          guard stalled <= 4 else { throw BridgeError("No visible progress after five attempts.") }
+        }
+      } else {
+        blocked = []
+        stalled = 0
+        retries = 0
+      }
+      frame = fresh
     }
     throw BridgeError("Step limit reached. Check progress before continuing.")
   }

@@ -4,7 +4,7 @@ import SwiftUI
 struct EscapePair {
     private var first: TimeInterval?
     mutating func press(_ now: TimeInterval) -> Bool {
-        if let first, now - first <= 1, now >= first {
+        if let first, now - first < 1, now >= first {
             self.first = nil
             return true
         }
@@ -29,7 +29,36 @@ struct EscapePair {
     }
 }
 
+@MainActor final class RequestDeadline {
+    private var timer: Task<Void, Never>?
+
+    func restart(after duration: Duration = .seconds(60), expire: @escaping @MainActor () -> Void) {
+        timer?.cancel()
+        timer = Task {
+            do { try await Task.sleep(for: duration) } catch { return }
+            guard !Task.isCancelled else { return }
+            expire()
+        }
+    }
+
+    func cancel() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    deinit { timer?.cancel() }
+}
+
 @MainActor final class Flow: ObservableObject {
+    private let deadline = RequestDeadline()
+
+    private func trackProgress(_ id: UUID) {
+        deadline.restart { [weak self] in
+            guard let self, self.ticket == id, self.busy else { return }
+            self.stop()
+            self.response = "Request timed out. Try again."
+        }
+    }
     let mac = MacDesktop()
     let client = OperatorClient()
     private let voice = Dictation()
@@ -166,6 +195,7 @@ struct EscapePair {
         guard let preview else { return }
         preview.resolve(nil)
         self.preview = nil
+        deadline.cancel()
         ticket = UUID()
         work?.cancel()
         work = nil
@@ -238,12 +268,14 @@ struct EscapePair {
         phase = "Working…"
         let current = UUID()
         ticket = current
+        trackProgress(current)
         let prefs = UserDefaults.standard
         mac.slow = prefs.bool(forKey: "slowPointer")
         yieldBar(true)
         work = Task { [self] in
             defer {
                 if ticket == current {
+                    deadline.cancel()
                     if let speech, preview === speech { preview = nil }
                     recordLatency()
                     busy = false
@@ -278,7 +310,9 @@ struct EscapePair {
                     speech: speech, firstAction: { [weak self] in
                         if self?.ticket == current { self?.recordLatency() }
                     }) { [weak self] update in
-                        if self?.ticket == current { self?.phase = update }
+                        guard let self, self.ticket == current else { return }
+                        self.trackProgress(current)
+                        self.phase = update
                     }
                 if current == ticket { response = reply }
             } catch {
@@ -289,6 +323,7 @@ struct EscapePair {
 
     func stop() {
         cancelPreview()
+        deadline.cancel()
         ticket = UUID()
         work?.cancel()
         work = nil

@@ -35,7 +35,7 @@ final class AgentTests: XCTestCase {
       return DesktopPlan(actions: [], message: "Done")
     }
     XCTAssertEqual(answer, "Done")
-    XCTAssertEqual(screen.captures, 2)
+    XCTAssertEqual(screen.captures, 3) // One local recheck before replanning on an unchanged image.
     XCTAssertEqual(screen.actions, ["click"])
   }
 

@@ -11,6 +11,25 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(gate.press(2.4))
     }
 
+    @MainActor func testRequestDeadlineFollowsProgressAndCancellation() async throws {
+        let deadline = RequestDeadline()
+        var events = [String]()
+        deadline.restart(after: .milliseconds(1)) { events.append("stale") }
+        deadline.restart(after: .milliseconds(5)) { events.append("current") }
+        for _ in 0..<50 where events.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        deadline.restart(after: .milliseconds(1)) { events.append("cancelled") }
+        deadline.cancel()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(events, ["current"])
+    }
+
+    func testEscapePairExpiresAtOneSecond() {
+        var gate = EscapePair()
+        XCTAssertFalse(gate.press(10))
+        XCTAssertFalse(gate.press(11))
+        XCTAssertTrue(gate.press(11.9))
+    }
+
     @MainActor func testExactStopPhrase() {
         XCTAssertTrue(Flow.isStop(" Stop! "))
         XCTAssertTrue(Flow.isStop("Ferma."))

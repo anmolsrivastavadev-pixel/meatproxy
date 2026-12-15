@@ -110,22 +110,32 @@ struct PhraseWindow {
         return lead
     }
 
+    static let needsObject: Set<String> = [
+        "a", "an", "the", "that", "this", "my", "your", "me", "to", "for", "on", "in", "with",
+        "into", "from", "of", "at", "until", "if", "or", "and", "but", "then", "no", "not",
+        "instead", "actually", "please", "um", "uh", "can", "could", "want", "would", "like",
+        "open", "launch", "scroll", "type", "write", "click", "search", "show", "find", "go",
+        "select", "highlight", "move", "insert", "put", "apri", "scorri", "scrivi", "digita",
+        "clicca", "cerca", "cercami", "mostrami", "trova", "vai", "seleziona", "evidenzia",
+        "sposta", "un", "una", "uno", "il", "la", "lo", "per", "su", "di", "con", "e", "poi",
+        "anzi", "non", "vorrei", "voglio", "devo", "puoi", "fai", "sul", "sulla"
+    ]
+
     mutating func take(at now: Double) -> String? {
         guard !text.isEmpty else { return nil }
-        let dangling = ["open", "launch", "apri", "and", "then", "e", "poi", "per", "for", "the", "to",
-                        "a", "in", "on", "il", "la", "di", "search", "cerca", "type", "scrivi"]
-        let tail = tokens.last?.lowercased() ?? ""
-        let pending = dangling + ["then", "but", "with", "into", "actually", "instead", "no", "click", "scroll", "find", "show", "go", "scorri", "clicca", "anzi", "con", "una"]
+        let words = tokens.map { $0.lowercased() }
+        let tail = words.last ?? ""
         let shortcut = Shortcut.parse(text)
         let command = QuickCommand.parse(text)
         let scrolling: Bool
         if case .scroll = command { scrolling = true } else { scrolling = false }
-        let unfinished = (pending.contains(tail) || tail == "su") && shortcut == nil && !scrolling
+        let unfinished = Self.needsObject.contains(tail) && shortcut == nil && !scrolling
         let pause: Double
-        if scrolling { pause = 0.36 }
+        if words == ["search", "google"] { pause = 0.65 }
+        else if scrolling { pause = 0.36 }
         else if case .youtubeSearch = shortcut { pause = 0.76 }
         else if shortcut != nil { pause = 0.36 }
-        else if case .open(let name) = command, QuickCommand.launchTargets.contains(name.lowercased()) {
+        else if case .open(let name) = command {
             pause = name.lowercased() == "google" ? 0.65 : 0.36
         } else if tokens.contains(where: { ["search", "cerca", "cercami", "type", "scrivi", "write"].contains($0.lowercased()) }) {
             pause = 0.76
