@@ -23,6 +23,7 @@ final class ShortcutTests: XCTestCase {
 
     @MainActor func testCancellationBeforeExecution() {
         let flow = Flow()
+        flow.signedIn = true
         flow.draft = "new tab"
         flow.send()
         XCTAssertTrue(flow.busy)

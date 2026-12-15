@@ -135,7 +135,7 @@ struct EscapePair {
             self.execute(Self.corrected(text))
         }
         voice.early = { [weak self] lead in
-            guard let self, !self.busy, self.listening, self.earlyLaunch == nil,
+            guard let self, self.signedIn, !self.busy, self.listening, self.earlyLaunch == nil,
                   !UserDefaults.standard.bool(forKey: "waitForSpeech") else { return }
             self.speechAction = lead.feedback
             self.openingTimeout = Task {
@@ -211,7 +211,11 @@ struct EscapePair {
     }
 
     func toggleMic() {
-        if listening { silence(); return }
+        if listening {
+            silence()
+            small = false
+            return
+        }
         listening = true
         response = ""
         let language = UserDefaults.standard.string(forKey: "dictation") ?? "en-US"
@@ -292,7 +296,7 @@ struct EscapePair {
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        cancelPreview()
         draft = ""
         heard = ""
         voice.discard()
@@ -309,6 +313,11 @@ struct EscapePair {
     private func execute(_ text: String, speech: SpeechConfirmation? = nil) {
         if Self.isStop(text) { stop(); return }
         guard !text.isEmpty else { return }
+        guard signedIn else {
+            clearEarly()
+            showSetup()
+            return
+        }
         let interrupted = busy && preview == nil ? inFlightRequest : nil
         if busy { stop() }
         if speech == nil, let intent = PanelIntent.route(text, active: board.active) {

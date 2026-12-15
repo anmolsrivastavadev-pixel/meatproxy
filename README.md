@@ -4,7 +4,7 @@ Inspired by [Volo](https://github.com/federicobarrosgiuffrida/Volo), meatproxy i
 
 <img src="Docs/icon.png" alt="meatproxy waveform" width="96" align="right">
 
-Press **Control–Space**, type **Open Calculator**, then hit Return. The command bar floats above your other windows. You can also speak, point out a control by its label or ask Codex to work through a task on the main display.
+After signing in through Codex, press **Control–Space**, type **Open Calculator**, then hit Return. The command bar floats above your other windows. You can also speak, point out a control by its label or ask Codex to work through a task on the main display.
 
 **Early preview · macOS 26+ · Swift 6.2+ · MIT**
 
@@ -39,7 +39,7 @@ mkdir ~/Applications/meatproxy &&
 
 | Feature | Setup |
 | --- | --- |
-| Open common apps and websites | Choose **Open command bar**. No Codex account required. |
+| Open common apps and websites | Connect Codex, then choose **Open meatproxy**. If the app detects that you’re signed out, it returns to setup. Recognized local shortcuts can run without screen capture. |
 | Dictation | Install English (US) or Italian in System Settings → Keyboard → Dictation. Pick the same language in Preferences and allow microphone access when you press the mic. |
 | Find onscreen text | Add the current app under Privacy & Security → Screen & System Audio Recording, in the screen recording list above the audio-only list. |
 | Click, scroll and type | Enable the current app under Privacy & Security → Accessibility. |

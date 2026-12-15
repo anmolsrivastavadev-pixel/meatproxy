@@ -85,6 +85,7 @@ final class FlowTests: XCTestCase {
 extension FlowTests {
     @MainActor func testFeedbackStartsWithRequest() {
         let flow = Flow()
+        flow.signedIn = true
         defer { flow.end() }
         flow.draft = "Open Calculator"
         flow.send()
@@ -109,6 +110,10 @@ extension FlowTests {
         flow.listening = true
         dictation.partial("Open Safari and")
         XCTAssertEqual(flow.feedbackTitle, "Listening")
+        dictation.early(.app("Safari"))
+        XCTAssertEqual(flow.feedbackTitle, "Listening")
+        XCTAssertFalse(flow.canInterrupt)
+        flow.signedIn = true
         dictation.early(.app("Safari"))
         if !UserDefaults.standard.bool(forKey: "waitForSpeech") {
             XCTAssertEqual(flow.feedbackTitle, "Open Safari · Listening")
