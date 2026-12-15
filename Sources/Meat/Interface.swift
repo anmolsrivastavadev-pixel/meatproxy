@@ -44,6 +44,7 @@ struct Strip: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            BoardView(board:flow.board,compact:flow.small)
             if !message.isEmpty && !flow.small {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack {

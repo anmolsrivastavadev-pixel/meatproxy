@@ -61,6 +61,7 @@ struct EscapePair {
     }
     let mac = MacDesktop()
     let client = OperatorClient()
+    lazy var board = Board(client)
     private let visualScreen: OperatorScreen
     private let voice: Dictation
     private var work: Task<Void, Never>?
@@ -115,6 +116,7 @@ struct EscapePair {
         voice.partial = { [weak self] text in self?.receivePartial(text) }
         voice.preview = { [weak self] text in
             guard let self, self.listening, self.ready, !self.canInterrupt,
+                  PanelIntent.route(text, active: self.board.active) == nil,
                   Self.planningEnabled(.standard), Self.corrected(text) == text else { return }
             let gate = SpeechConfirmation(text)
             self.speechAction = "Checking the screen"
@@ -307,6 +309,15 @@ struct EscapePair {
         guard !text.isEmpty else { return }
         let interrupted = busy && preview == nil ? inFlightRequest : nil
         if busy { stop() }
+        if speech == nil, let intent = PanelIntent.route(text, active: board.active) {
+            clearEarly()
+            response = ""
+            small = false
+            board.act(intent, text: text)
+            return
+        }
+        if board.loading { board.cancel() }
+        if !board.pinned && board.active != .timer { board.clear() }
         inFlightRequest = speech == nil ? text : nil
         mac.clearHighlight()
         elapsed = ""
@@ -376,6 +387,7 @@ struct EscapePair {
     }
 
     func stop() {
+        if board.loading { board.cancel(); board.note = "Cancelled" }
         cancelPreview()
         deadline.cancel()
         ticket = UUID()
@@ -396,7 +408,7 @@ struct EscapePair {
 
     func escape(at time: TimeInterval) {
         if gate.press(time) { end() }
-        else if canInterrupt || !heard.isEmpty { stop() }
+        else if board.loading || canInterrupt || !heard.isEmpty { stop() }
         else { response = ""; mac.clearHighlight() }
     }
 
@@ -404,6 +416,7 @@ struct EscapePair {
         stop()
         silence()
         client.reset()
+        board.clear()
         response = ""
         draft = ""
         small = false

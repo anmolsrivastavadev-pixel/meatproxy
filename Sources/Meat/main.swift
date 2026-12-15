@@ -1,3 +1,4 @@
+import UserNotifications
 import SwiftUI
 import Carbon.HIToolbox
 
@@ -6,7 +7,11 @@ final class PalettePanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-@MainActor final class Host: NSObject, NSApplicationDelegate {
+@MainActor final class Host: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
     let flow = Flow()
     private var palette: PalettePanel!
     private var settings: NSWindow!
@@ -15,6 +20,9 @@ final class PalettePanel: NSPanel {
     private var listeners: [Any] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if Bundle.main.bundleURL.pathExtension == "app" {
+            UNUserNotificationCenter.current().delegate = self
+        }
         flow.mac.rememberFocus()
         bindHotKey()
         buildMenus()

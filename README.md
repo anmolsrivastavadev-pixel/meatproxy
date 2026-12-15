@@ -8,6 +8,10 @@ Press **Control–Space**, type **Open Calculator**, then hit Return. The comman
 
 **Early preview · macOS 26+ · Swift 6.2+ · MIT**
 
+## Interactive panels
+
+Try **Show me my Mac’s performance**, **Create a timer for 25 minutes**, **Build me a calculator** or **Control my Mac**. These panels run locally. For generated content, type **UI show a bar chart for Monday 3, Tuesday 7 and Wednesday 4**, review the prompt and choose **Generate**. This sends text to Codex and uses your account quota. See the [panel guide](GENERATIVE-UI.md) for follow-ups, supported components and privacy boundaries.
+
 ## Get started
 
 Install Xcode and select it as your developer directory. Clone this repository, then build and open the app.
