@@ -235,10 +235,10 @@ enum QuickCommand: Equatable {
             switch shortcut {
             case .arrow(let direction):
                 try press(DesktopStep(op: "key", key: direction))
-                return "Pressed " + direction
+                return "Press " + direction
             case .tab:
                 try press(DesktopStep(op: "key", key: "t", modifiers: ["cmd"]))
-                return "New tab"
+                return NavigationLead.tab.feedback
             }
         }
         switch QuickCommand.parse(prompt) {
@@ -247,7 +247,7 @@ enum QuickCommand: Equatable {
                 do { try await openApp(name) } catch is CancellationError { throw CancellationError() }
                 catch { return nil }
             }
-            return "Opened \(name)"
+            return NavigationLead.app(name).feedback
         case .search(let browser, let query):
             guard let url = QuickCommand.searchURL(query) else { return nil }
             if let browser {
@@ -262,7 +262,7 @@ enum QuickCommand: Equatable {
             _ = try activeApp()
             guard let location = CGEvent(source: nil)?.location else { throw DesktopError("Pointer unavailable.") }
             try scroll(amount, location)
-            return "Scrolled"
+            return NavigationLead.scroll(amount).feedback
         case let .locate(label, click):
             let frame = try await capture()
             let matches = try await Self.find(label, image: frame.jpeg)
@@ -270,7 +270,7 @@ enum QuickCommand: Equatable {
             let step = DesktopStep(op: click ? "click" : "mark",
                                    x: Int(center.x * CGFloat(frame.width)), y: Int(center.y * CGFloat(frame.height)))
             try await perform(step, in: frame)
-            return (click ? "Clicked " : "Highlighted ") + label
+            return click ? "Click “\(label)”" : "Highlighted “\(label)”."
         case nil: return nil
         }
     }

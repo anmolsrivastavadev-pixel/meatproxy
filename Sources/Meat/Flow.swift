@@ -62,7 +62,7 @@ struct EscapePair {
     let mac = MacDesktop()
     let client = OperatorClient()
     private let visualScreen: OperatorScreen
-    private let voice = Dictation()
+    private let voice: Dictation
     private var work: Task<Void, Never>?
     private var recording: Task<Void, Never>?
     private var signIn: Task<Void, Never>?
@@ -83,6 +83,11 @@ struct EscapePair {
     @Published var heard = ""
     @Published var response = ""
     @Published var phase = ""
+    @Published private(set) var speechAction = ""
+    var feedbackTitle: String {
+        if heard.isEmpty { return busy ? phase : "meatproxy" }
+        return speechAction.isEmpty ? "Listening" : speechAction + " · Listening"
+    }
     @Published var busy = false
     @Published var listening = false
     @Published var small = false
@@ -95,7 +100,8 @@ struct EscapePair {
     var canInterrupt: Bool { busy || earlyLaunch != nil }
     var ready: Bool { signedIn && canSee && canAct }
 
-    init(screen: OperatorScreen? = nil) {
+    init(screen: OperatorScreen? = nil, dictation: Dictation? = nil) {
+        voice = dictation ?? Dictation()
         visualScreen = screen ?? mac
         voice.failure = { [weak self] error in
             self?.silence()
@@ -111,12 +117,14 @@ struct EscapePair {
             guard let self, self.listening, self.ready, !self.canInterrupt,
                   Self.planningEnabled(.standard), Self.corrected(text) == text else { return }
             let gate = SpeechConfirmation(text)
+            self.speechAction = "Checking the screen"
             self.preview = gate
             self.execute(text, speech: gate)
         }
         voice.finalText = { [weak self] text in
             guard let self, self.listening else { return }
             self.heard = ""
+            self.speechAction = ""
             if let preview = self.preview, preview.phrase == text {
                 self.inFlightRequest = text
                 preview.resolve(text)
@@ -130,16 +138,20 @@ struct EscapePair {
         voice.early = { [weak self] lead in
             guard let self, !self.busy, self.listening, self.earlyLaunch == nil,
                   !UserDefaults.standard.bool(forKey: "waitForSpeech") else { return }
+            self.speechAction = lead.feedback
             self.openingTimeout = Task {
                 do { try await Task.sleep(for: .seconds(12)) } catch { return }
                 if !self.busy { self.clearEarly() }
             }
             self.earlyLaunch = Task {
                 do {
-                    guard try await self.mac.local(lead.command) != nil, !Task.isCancelled else { return }
+                    try Task.checkCancellation()
+                    let result = try await self.mac.local(lead.command)
+                    try Task.checkCancellation()
+                    guard result != nil else { self.clearEarly(); return }
                     self.executedLead = lead
                     if case .app(let name) = lead { self.mac.alreadyOpened = name }
-                } catch { self.earlyLaunch = nil }
+                } catch { if !Task.isCancelled { self.clearEarly() } }
             }
         }
         refresh()
@@ -211,6 +223,7 @@ struct EscapePair {
 
     private func cancelPreview() {
         guard let preview else { return }
+        speechAction = ""
         preview.resolve(nil)
         self.preview = nil
         deadline.cancel()
@@ -234,6 +247,7 @@ struct EscapePair {
     }
 
     private func clearEarly() {
+        speechAction = ""
         openingTimeout?.cancel()
         openingTimeout = nil
         earlyLaunch?.cancel()
@@ -299,7 +313,7 @@ struct EscapePair {
         began = Date()
         busy = true
         response = ""
-        phase = "Working…"
+        phase = text
         let current = UUID()
         ticket = current
         trackProgress(current)

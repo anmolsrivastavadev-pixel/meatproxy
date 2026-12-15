@@ -80,3 +80,42 @@ final class FlowTests: XCTestCase {
         }
     }
 }
+
+extension FlowTests {
+    @MainActor func testFeedbackStartsWithRequest() {
+        let flow = Flow()
+        defer { flow.end() }
+        flow.draft = "Open Calculator"
+        flow.send()
+        XCTAssertEqual(flow.phase, "Open Calculator")
+    }
+
+    @MainActor func testLocalLaunchFeedback() async throws {
+        let desktop = MacDesktop()
+        for (request, expected) in [("Chrome", "Open Google Chrome"), ("Safari", "Open Safari"),
+                                     ("calcolatrice", "Open Calculator")] {
+            desktop.alreadyOpened = request
+            let result = try await desktop.local("open " + request)
+            XCTAssertEqual(result, expected)
+        }
+    }
+}
+
+extension FlowTests {
+    @MainActor func testListeningFeedbackResets() {
+        let dictation = Dictation()
+        let flow = Flow(dictation: dictation)
+        flow.listening = true
+        dictation.partial("Open Safari and")
+        XCTAssertEqual(flow.feedbackTitle, "Listening")
+        dictation.early(.app("Safari"))
+        if !UserDefaults.standard.bool(forKey: "waitForSpeech") {
+            XCTAssertEqual(flow.feedbackTitle, "Open Safari · Listening")
+        }
+        flow.stop()
+        XCTAssertEqual(flow.feedbackTitle, "meatproxy")
+        XCTAssertEqual(NavigationLead.tab.feedback, "Press cmd+t")
+        XCTAssertEqual(NavigationLead.scroll(-560).feedback, "Scroll down")
+        XCTAssertEqual(NavigationLead.app("chrome").feedback, "Open Google Chrome")
+    }
+}

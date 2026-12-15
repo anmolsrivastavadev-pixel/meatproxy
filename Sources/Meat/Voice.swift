@@ -29,6 +29,19 @@ enum NavigationLead: Equatable {
         }
     }
 
+    var feedback: String {
+        switch self {
+        case .app(let name):
+            let key = name.lowercased()
+            let label = QuickCommand.aliases[key] ?? ["youtube": "YouTube", "chatgpt": "ChatGPT",
+                "textedit": "TextEdit", "whatsapp": "WhatsApp", "gmail": "Gmail", "zoom.us": "zoom.us"][key]
+                ?? key.capitalized
+            return "Open " + label
+        case .tab: return "Press cmd+t"
+        case .scroll(let delta): return delta > 0 ? "Scroll up" : "Scroll down"
+        }
+    }
+
     var command: String {
         switch self {
         case .app(let app): return "open " + app

@@ -32,7 +32,6 @@ struct Pad: NSViewRepresentable {
 struct Strip: View {
     @ObservedObject var flow: Flow
     @FocusState private var typing: Bool
-    @State private var menu = false
     let resize: (CGSize) -> Void
     private var hasText: Bool { !flow.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var message: String {
@@ -50,26 +49,25 @@ struct Strip: View {
                     HStack {
                         if flow.busy { ProgressView().controlSize(.small) }
                         else { Image(systemName: "waveform.circle.fill").foregroundStyle(.blue) }
-                        Text(!flow.heard.isEmpty ? "Listening" : flow.busy ? flow.phase : "meatproxy")
-                            .font(.headline).lineLimit(1)
+                        Text(flow.feedbackTitle)
+                            .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                         Spacer()
-                        if flow.busy && flow.elapsed.isEmpty { Text(flow.began, style: .timer).monospacedDigit().fixedSize() }
-                        else if flow.heard.isEmpty {
+                        if !flow.elapsed.isEmpty {
                             Text(flow.elapsed).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 .help("Time to first action or reply")
-                            if !flow.busy { Pad(symbol: "xmark", name: "Dismiss") {
+                        }
+                        if !flow.busy { Pad(symbol: "xmark", name: "Dismiss") {
                                 flow.response = ""
                                 flow.mac.clearHighlight()
-                            }.frame(width: 18,height: 18) }
-                        }
+                        }.frame(width: 18,height: 18) }
                     }
                     if !flow.heard.isEmpty || !flow.response.isEmpty {
                         Text(flow.heard.isEmpty ? flow.response : flow.heard)
                             .font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
                             .lineLimit(9).fixedSize(horizontal: false, vertical: true)
                     }
-                }.padding(16).frame(width: 448, alignment: .leading)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                }.padding(17).frame(width: 448, alignment: .leading)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 23))
             }
             HStack(spacing: 8) {
                 if flow.small {
@@ -78,17 +76,18 @@ struct Strip: View {
                         typing = true
                     }.frame(width: 36,height: 38)
                 } else {
-                    Pad(symbol: "chevron.down", name: "Options") { menu.toggle() }
-                        .frame(width: 36,height: 38)
-                        .popover(isPresented: $menu) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("meatproxy").bold()
-                                Button("Preferences & Permissions…") { menu = false; flow.showSetup() }
-                                Button("Minimize") { menu = false; flow.small = true }
-                                Button("End session") { menu = false; flow.end() }
-                                Button("Quit meatproxy") { NSApp.terminate(nil) }
-                            }.buttonStyle(.plain).padding()
-                        }
+                    Menu {
+                        Button("Minimize") { flow.small = true }
+                        Button("Preferences & Permissions…") { flow.showSetup() }
+                        Button("End session") { flow.end() }
+                        Divider()
+                        Button("Quit meatproxy") { NSApp.terminate(nil) }
+                    } label: {
+                        Image(systemName: "chevron.down").fontWeight(.semibold)
+                            .frame(width: 23, height: 34)
+                    }
+                    .menuIndicator(.hidden).menuStyle(.borderlessButton)
+                    .accessibilityLabel("Options").fixedSize()
                     TextField(flow.listening ? "Speak or type" : "Control your Mac", text: $flow.draft)
                         .font(.system(size: 19)).textFieldStyle(.plain)
                         .focused($typing).onSubmit(submit)
