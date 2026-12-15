@@ -89,7 +89,7 @@ enum QuickCommand: Equatable {
             else { return nil }
             return .search(browser?.lowercased() == "google" ? nil : browser, clean)
         }
-        if let parts = match(#"^(?:open|launch|apri|go to|vai su) (safari|google chrome|chrome|google),? (?:and(?: then)?|e(?: poi)?|then|poi|quindi) ((?:search|cerca(?:mi)?) .+)$"#) {
+        if let parts = match(#"^(?:open|launch|apri|go to|vai su) (safari|google chrome|chrome|google),? (?:and|then|e|poi|quindi|dopo)(?: (?:and|then|e|poi|quindi|dopo))* ((?:search|cerca(?:mi)?) .+)$"#) {
             if case .search(_, let query) = parse(parts[1]) { return search(query, in: parts[0]) }
             let query = String(parts[1].drop(while: { !$0.isWhitespace }).dropFirst())
             guard query.range(of: #"(?i)^(?:su|google|on)\b|^for$"#, options: .regularExpression) == nil else { return nil }

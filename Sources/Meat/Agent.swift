@@ -110,7 +110,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.6"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.7"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -219,7 +219,7 @@ final class OperatorClient {
     }
     guard let id = thread else { throw BridgeError("No Codex session returned.") }
     do {
-      return try await drive(desktop, firstAction: firstAction, status: status) { frame, index in
+      return try await drive(desktop, speech: speech, firstAction: firstAction, status: status) { frame, index in
         let task =
           index == 0
           ? "Preferences: \(instructions)\nRequest: \(prompt)" : "Check the result and continue."
@@ -242,7 +242,6 @@ final class OperatorClient {
         self.activeTurn = turn
         let data = try await self.server.output(turn) { try self.check(epoch) }
         self.activeTurn = nil
-        if let speech { try await speech.wait() }
         try self.check(epoch)
         return try DesktopPlan.parse(data)
       }
@@ -258,7 +257,7 @@ final class OperatorClient {
   }
 
   func drive(
-    _ screen: OperatorScreen, firstAction: () -> Void = {}, status: (String) -> Void,
+    _ screen: OperatorScreen, speech: SpeechConfirmation? = nil, firstAction: () -> Void = {}, status: (String) -> Void,
     plan: (Snapshot, Int) async throws -> DesktopPlan
   ) async throws -> String {
     let epoch = generation
@@ -280,6 +279,7 @@ final class OperatorClient {
       try check(epoch)
       status("Checking screen · \(turn + 1)")
       let batch = try await plan(frame, turn)
+      if turn == 0, let speech { try await speech.wait() }
       try check(epoch)
       if turn == 0 { firstAction() }
       let actions = batch.actions

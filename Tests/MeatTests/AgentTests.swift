@@ -158,3 +158,39 @@ extension AgentTests {
     XCTAssertTrue((650...700).contains(match.y * 900))
   }
 }
+
+extension AgentTests {
+  @MainActor func testPreviewWaitsForFinalSpeechBeforeClicking() async throws {
+    for confirmed in [false, true] {
+      let screen = TestScreen()
+      let gate = SpeechConfirmation("Select the first row")
+      let planned = expectation(description: "First plan returned")
+      let task = Task { @MainActor in
+        try await OperatorClient().drive(screen, speech: gate, status: { _ in }) { _, index in
+          if index == 0 {
+            planned.fulfill()
+            return DesktopPlan(actions: [DesktopStep(op: "click", x: 1, y: 2)], message: "Click")
+          }
+          return DesktopPlan(actions: [], message: "Done")
+        }
+      }
+      await fulfillment(of: [planned], timeout: 2)
+      XCTAssertTrue(screen.actions.isEmpty)
+      gate.resolve(confirmed ? gate.phrase : "Select the second row")
+      do {
+        _ = try await task.value
+        XCTAssertTrue(confirmed)
+      } catch is CancellationError { XCTAssertFalse(confirmed) }
+      XCTAssertEqual(screen.actions, confirmed ? ["click"] : [])
+    }
+  }
+
+  @MainActor func testPreviewDefaultRespectsOptOut() throws {
+    let suite = UUID().uuidString
+    let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    XCTAssertTrue(Flow.planningEnabled(prefs))
+    prefs.set(false, forKey: "planDuringSpeech")
+    XCTAssertFalse(Flow.planningEnabled(prefs))
+  }
+}

@@ -13,12 +13,13 @@ enum NavigationLead: Equatable {
     static func split(_ text: String) -> (NavigationLead, String)? {
         let words = text.split(whereSeparator: { $0.isWhitespace })
         let normalized = words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
-        guard !normalized.contains(where: { ["no","not","non","wait","instead","actually","anzi","invece"].contains($0) }),
-              let i = normalized.firstIndex(where: { ["and","then","e","poi","quindi"].contains($0) }),
+        let connectors: Set<String> = ["and","then","e","poi","quindi","dopo"]
+        guard !normalized.contains(where: { ["no","not","non","wait","aspetta","don’t","don't","instead","actually","anzi","invece"].contains($0) }),
+              let i = normalized.firstIndex(where: { connectors.contains($0) }),
               (2...5).contains(i) else { return nil }
         let prefix = words[..<i].joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
         var start = i + 1
-        if start < words.count && ["then","poi","quindi"].contains(normalized[start]) { start += 1 }
+        while start < words.count && connectors.contains(normalized[start]) { start += 1 }
         let rest = words[start...].joined(separator: " ")
         if Shortcut.parse(prefix) == .tab { return (.tab, rest) }
         switch QuickCommand.parse(prefix) {
@@ -65,7 +66,7 @@ struct PhraseWindow {
     mutating func planningCandidate(at now: Double) -> String? {
         guard !planned, !launched, !awaitingContinuation, now - sound >= 0.28, now - changed >= 0.18,
               tokens.count >= 4, let verb = tokens.first?.lowercased(),
-              ["what","where","which","how","find","show","select","arrange","sort","format","move",
+              ["what","where","which","how","find","show","select","arrange","sort","format","move","resize","draw","ridimensiona","disegna","formatta",
                "come","quale","dove","trova","mostra","seleziona","ordina","sposta"].contains(verb),
               QuickCommand.parse(text) == nil, Shortcut.parse(text) == nil else { return nil }
         var check = self
@@ -118,7 +119,7 @@ struct PhraseWindow {
         "select", "highlight", "move", "insert", "put", "apri", "scorri", "scrivi", "digita",
         "clicca", "cerca", "cercami", "mostrami", "trova", "vai", "seleziona", "evidenzia",
         "sposta", "un", "una", "uno", "il", "la", "lo", "per", "su", "di", "con", "e", "poi",
-        "anzi", "non", "vorrei", "voglio", "devo", "puoi", "fai", "sul", "sulla"
+        "anzi", "non", "vorrei", "voglio", "devo", "puoi", "fai", "sul", "sulla", "della"
     ]
 
     mutating func take(at now: Double) -> String? {
@@ -138,7 +139,7 @@ struct PhraseWindow {
         else if case .arrow = shortcut { pause = 0.36 }
         else if case .open(let name) = command {
             pause = name.lowercased() == "google" ? 0.65 : 0.36
-        } else if tokens.contains(where: { ["search", "cerca", "cercami", "type", "scrivi", "write"].contains($0.lowercased()) }) {
+        } else if tokens.contains(where: { ["search", "cerca", "cercami", "type", "scrivi", "write", "digita", "detta", "dictate", "insert", "inserisci"].contains($0.lowercased()) }) {
             pause = 0.76
         } else { pause = tokens.count >= 4 ? 0.59 : 0.48 }
         let quiet = now - sound

@@ -99,6 +99,7 @@ struct EscapePair {
             self?.response = error
         }
         voice.incomplete = { [weak self] in
+            self?.cancelPreview()
             self?.clearEarly()
             self?.response = "Incomplete sentence. Please repeat the command."
         }
@@ -109,7 +110,7 @@ struct EscapePair {
         }
         voice.preview = { [weak self] text in
             guard let self, self.listening, self.ready, !self.canInterrupt,
-                  UserDefaults.standard.bool(forKey: "planDuringSpeech") else { return }
+                  Self.planningEnabled(.standard), Self.corrected(text) == text else { return }
             let gate = SpeechConfirmation(text)
             self.preview = gate
             self.execute(text, speech: gate)
@@ -202,7 +203,7 @@ struct EscapePair {
         ticket = UUID()
         work?.cancel()
         work = nil
-        client.cancel()
+        client.reset()
         busy = false
         phase = ""
         yieldBar(false)
@@ -227,6 +228,10 @@ struct EscapePair {
         mac.alreadyOpened = nil
     }
 
+    static func planningEnabled(_ defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: "planDuringSpeech") as? Bool ?? true
+    }
+
     static func isStop(_ input: String) -> Bool {
         let words = input.lowercased().split(whereSeparator: { $0.isWhitespace || $0.isPunctuation })
         let stopWords: Set<Substring> = ["stop","cancel","ferma","basta","annulla","abort","interrompi","fermati"]
@@ -235,12 +240,22 @@ struct EscapePair {
 
     static func corrected(_ raw: String) -> String {
         let tokens = raw.split(whereSeparator: { $0.isWhitespace || $0 == "," })
-        guard let verb = tokens.first?.lowercased(), ["open","launch","apri"].contains(verb),
+        guard let verb = tokens.first?.lowercased(),
+              !["type","write","dictate","scrivi","digita","detta","insert","inserisci"].contains(verb),
               let i = tokens.lastIndex(where: { ["actually","instead","anzi","invece","no"].contains($0.lowercased()) }),
               i+1 < tokens.count else { return raw }
         let replacement = tokens[(i+1)...].joined(separator: " ")
-        if QuickCommand.parse(replacement) != nil || Shortcut.parse(replacement) != nil { return replacement }
-        return verb + " " + replacement
+        switch QuickCommand.parse(replacement) {
+        case .open, .scroll: return replacement
+        default: break
+        }
+        switch Shortcut.parse(replacement) {
+        case .tab, .arrow: return replacement
+        default: break
+        }
+        guard ["open","launch","apri"].contains(verb),
+              QuickCommand.launchTargets.contains(replacement.lowercased()) else { return raw }
+        return (verb == "apri" ? "apri " : "open ") + replacement
     }
 
     func send() {
@@ -295,7 +310,7 @@ struct EscapePair {
                 let remaining = executedLead?.remaining(text) ?? text
                 if remaining.isEmpty { response = "Done"; return }
                 mac.restoreFocus()
-                if let result = try await mac.local(remaining) {
+                if speech == nil, let result = try await mac.local(remaining) {
                     if current == ticket { response = result }
                     return
                 }

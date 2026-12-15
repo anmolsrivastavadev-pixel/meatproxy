@@ -1,0 +1,393 @@
+Stop!	-	-	false	0.48	true	Stop!
+Cancel	-	-	false	0.48	true	Cancel
+abort	-	-	false	0.48	true	abort
+fermati	-	-	false	0.48	true	fermati
+basta	-	-	false	0.48	true	basta
+stop now	-	-	false	0.48	false	stop now
+stop listening	-	-	false	0.48	false	stop listening
+no stop	-	-	false	0.48	true	no stop
+Open Safari and	-	Open Safari	true	1.65	false	Open Safari and
+Open Safari and then search Google for Rome	Rome	Open Safari	false	0.76	false	Open Safari and then search Google for Rome
+Open a new tab and search for cats	-	Press cmd+t	false	0.76	false	Open a new tab and search for cats
+new tab and then search Google for mars	mars	Press cmd+t	false	0.76	false	new tab and then search Google for mars
+scroll down and click Save	-	Scroll down	false	0.59	false	scroll down and click Save
+scroll up then click Save	-	Scroll up	false	0.59	false	scroll up then click Save
+scorri giù e poi cerca Milano	-	Scroll down	false	0.76	false	scorri giù e poi cerca Milano
+apri una nuova scheda e cerca voli	-	Press cmd+t	false	0.76	false	apri una nuova scheda e cerca voli
+Open Safari actually Chrome	-	-	false	0.59	false	open chrome
+apri safari anzi chrome	-	-	false	0.59	false	apri chrome
+click send and then	-	-	true	1.65	false	click send and then
+open Safari and actually	-	-	true	1.65	false	open Safari and actually
+Open Safari, no, open Chrome	-	-	false	0.59	false	open chrome
+scorri su	-	-	false	0.36	false	scorri su
+search google for	-	-	true	1.65	false	search google for
+search for	-	-	true	1.65	false	search for
+search flights	-	-	false	0.76	false	search flights
+google C++	-	-	false	0.48	false	google C++
+search for cats on google	cats	-	false	0.76	false	search for cats on google
+google for flights	-	-	false	0.48	false	google for flights
+look up London	-	-	false	0.48	false	look up London
+Search Google for cats and dogs	cats and dogs	-	false	0.76	false	Search Google for cats and dogs
+cerca su Google	-	-	false	0.76	false	cerca su Google
+cercami su Google roma	roma	-	false	0.76	false	cercami su Google roma
+cerca voli	-	-	false	0.76	false	cerca voli
+cerca voli su Google	voli	-	false	0.76	false	cerca voli su Google
+cerca su Google C++	C++	-	false	0.76	false	cerca su Google C++
+Open Google and search for dogs	dogs	Open Google	false	0.76	false	Open Google and search for dogs
+Open Chrome and search for cars	cars	Open Google Chrome	false	0.76	false	Open Chrome and search for cars
+open youtube and search for songs	-	Open YouTube	false	0.76	false	open youtube and search for songs
+Apri Google Chrome e cerca su Google Roma	Roma	Open Google Chrome	false	0.76	false	Apri Google Chrome e cerca su Google Roma
+Apri Safari e cerca su	-	Open Safari	true	1.65	false	Apri Safari e cerca su
+Open Safari and search Google for the best hotels in Rome.	the best hotels in Rome	Open Safari	false	0.76	false	Open Safari and search Google for the best hotels in Rome.
+Open Safari and search for flowers and click the first one	-	Open Safari	false	0.76	false	Open Safari and search for flowers and click the first one
+highlight Save	-	-	false	0.48	false	highlight Save
+mark Save	-	-	false	0.48	false	mark Save
+click on Save	-	-	false	0.48	false	click on Save
+show me Save	-	-	false	0.48	false	show me Save
+show me where Save is	-	-	false	0.59	false	show me where Save is
+where is Save	-	-	false	0.48	false	where is Save
+find Save	-	-	false	0.48	false	find Save
+point to Save	-	-	false	0.48	false	point to Save
+double click Save	-	-	false	0.48	false	double click Save
+right click Save	-	-	false	0.48	false	right click Save
+click the Save button	-	-	false	0.59	false	click the Save button
+click Save and then close	-	-	false	0.59	false	click Save and then close
+evidenzia Salva	-	-	false	0.48	false	evidenzia Salva
+mostra Salva	-	-	false	0.48	false	mostra Salva
+mostrami Salva	-	-	false	0.48	false	mostrami Salva
+dove si trova Salva	-	-	false	0.59	false	dove si trova Salva
+dov’è Salva	-	-	false	0.48	false	dov’è Salva
+clicca su Salva	-	-	false	0.48	false	clicca su Salva
+fai clic su Salva	-	-	false	0.59	false	fai clic su Salva
+Press Return	-	-	false	0.48	false	Press Return
+type hello	-	-	false	0.76	false	type hello
+write a note	-	-	false	0.76	false	write a note
+scroll down.	-	-	false	0.36	false	scroll down.
+new tab!	-	-	false	0.36	false	new tab!
+open	-	-	true	1.65	false	open
+go to Google	-	-	false	0.65	false	go to Google
+launch Chrome	-	-	false	0.36	false	launch Chrome
+start Safari	-	-	false	0.48	false	start Safari
+open Google.com	-	-	false	0.36	false	open Google.com
+apri calcolatrice	-	-	false	0.36	false	apri calcolatrice
+apri note	-	-	false	0.36	false	apri note
+apri messaggi	-	-	false	0.36	false	apri messaggi
+apri musica	-	-	false	0.36	false	apri musica
+apri calendario	-	-	false	0.36	false	apri calendario
+apri foto	-	-	false	0.36	false	apri foto
+apri mappe	-	-	false	0.36	false	apri mappe
+open Safari	-	-	false	0.36	false	open Safari
+open Google	-	-	false	0.65	false	open Google
+open Google Chrome	-	-	false	0.36	false	open Google Chrome
+open Chrome	-	-	false	0.36	false	open Chrome
+open Edge	-	-	false	0.48	false	open Edge
+open Brave	-	-	false	0.48	false	open Brave
+open Firefox	-	-	false	0.36	false	open Firefox
+open Arc	-	-	false	0.36	false	open Arc
+open YouTube	-	-	false	0.36	false	open YouTube
+open YouTube.com	-	-	false	0.48	false	open YouTube.com
+open Google Drive	-	-	false	0.36	false	open Google Drive
+open Google Maps	-	-	false	0.36	false	open Google Maps
+open Gmail	-	-	false	0.36	false	open Gmail
+open GitHub	-	-	false	0.48	false	open GitHub
+open Netflix	-	-	false	0.48	false	open Netflix
+open Reddit	-	-	false	0.48	false	open Reddit
+open LinkedIn	-	-	false	0.48	false	open LinkedIn
+open ChatGPT	-	-	false	0.36	false	open ChatGPT
+open Calculator	-	-	false	0.36	false	open Calculator
+open Notes	-	-	false	0.36	false	open Notes
+open Music	-	-	false	0.36	false	open Music
+open Calendar	-	-	false	0.36	false	open Calendar
+open Finder	-	-	false	0.36	false	open Finder
+open Mail	-	-	false	0.36	false	open Mail
+open Maps	-	-	false	0.36	false	open Maps
+open Messages	-	-	false	0.36	false	open Messages
+open Photos	-	-	false	0.36	false	open Photos
+open Spotify	-	-	false	0.36	false	open Spotify
+open TextEdit	-	-	false	0.36	false	open TextEdit
+open Zoom	-	-	false	0.36	false	open Zoom
+open Discord	-	-	false	0.48	false	open Discord
+open Slack	-	-	false	0.36	false	open Slack
+open WhatsApp	-	-	false	0.36	false	open WhatsApp
+open FaceTime	-	-	false	0.48	false	open FaceTime
+open Terminal	-	-	false	0.48	false	open Terminal
+open Settings	-	-	false	0.48	false	open Settings
+open App Store	-	-	false	0.36	false	open App Store
+open Clock	-	-	false	0.36	false	open Clock
+open Reminders	-	-	false	0.36	false	open Reminders
+open Pages	-	-	false	0.36	false	open Pages
+open Numbers	-	-	false	0.36	false	open Numbers
+open Preview	-	-	false	0.36	false	open Preview
+open Weather	-	-	false	0.48	false	open Weather
+open Unknown	-	-	false	0.48	false	open Unknown
+Search Google	-	-	false	0.65	false	Search Google
+Search Google for the	-	-	true	1.65	false	Search Google for the
+Search Google for birds on Google	birds on Google	-	false	0.76	false	Search Google for birds on Google
+open safari and then	-	Open Safari	true	1.65	false	open safari and then
+Open Safari and search for	-	Open Safari	true	1.65	false	Open Safari and search for
+show me	-	-	true	1.65	false	show me
+show me the	-	-	true	1.65	false	show me the
+what is this	-	-	true	1.65	false	what is this
+please	-	-	true	1.65	false	please
+could you	-	-	false	0.48	false	could you
+open a	-	-	true	1.65	false	open a
+search google for the best	the best	-	false	0.76	false	search google for the best
+type in this	-	-	true	1.65	false	type in this
+go to	-	-	true	1.65	false	go to
+highlight the	-	-	true	1.65	false	highlight the
+select	-	-	true	1.65	false	select
+scroll	-	-	true	1.65	false	scroll
+never mind	-	-	false	0.48	false	never mind
+please stop	-	-	false	0.48	false	please stop
+wait	-	-	false	0.48	false	wait
+pause	-	-	false	0.48	false	pause
+no	-	-	true	1.65	false	no
+stoppami	-	-	false	0.48	false	stoppami
+ferma	-	-	false	0.48	true	ferma
+annulla	-	-	false	0.48	true	annulla
+interrompi	-	-	false	0.48	true	interrompi
+basta così	-	-	false	0.48	false	basta così
+chiudi	-	-	false	0.48	false	chiudi
+lascia stare	-	-	false	0.48	false	lascia stare
+cancella	-	-	false	0.48	false	cancella
+non	-	-	true	1.65	false	non
+apri un	-	-	true	1.65	false	apri un
+apri la	-	-	true	1.65	false	apri la
+apri il	-	-	true	1.65	false	apri il
+seleziona	-	-	true	1.65	false	seleziona
+vai	-	-	true	1.65	false	vai
+cercami	-	-	true	1.65	false	cercami
+digita	-	-	true	1.65	false	digita
+mostrami	-	-	true	1.65	false	mostrami
+apri Safari e poi	-	Open Safari	true	1.65	false	apri Safari e poi
+open Safari instead Firefox	-	-	false	0.59	false	open firefox
+open notes no calendar	-	-	false	0.59	false	open calendar
+open notes actually open calendar	-	-	false	0.59	false	open calendar
+open safari and then open notes	-	Open Safari	false	0.59	false	open safari and then open notes
+scroll down and then scroll up	-	Scroll down	false	0.59	false	scroll down and then scroll up
+Open Spotify, then	-	Open Spotify	true	1.65	false	Open Spotify, then
+go to youtube	-	-	false	0.36	false	go to youtube
+open https://google.com	-	-	false	0.48	false	open https://google.com
+open google drive	-	-	false	0.36	false	open google drive
+open google docs	-	-	false	0.48	false	open google docs
+show me where the icon is	-	-	false	0.59	false	show me where the icon is
+click on	-	-	true	1.65	false	click on
+fai clic su	-	-	true	1.65	false	fai clic su
+highlight a	-	-	true	1.65	false	highlight a
+search for the name and choose the first	-	-	false	0.76	false	search for the name and choose the first
+search Google for pizza and click the first result	-	-	false	0.76	false	search Google for pizza and click the first result
+search Google for espresso and coffee	espresso and coffee	-	false	0.76	false	search Google for espresso and coffee
+write a message	-	-	false	0.76	false	write a message
+what is on my screen	-	-	false	0.59	false	what is on my screen
+move left	-	-	false	0.48	false	move left
+how many windows	-	-	false	0.48	false	how many windows
+find the button	-	-	false	0.48	false	find the button
+what do you see	-	-	false	0.59	false	what do you see
+tell me the time	-	-	false	0.59	false	tell me the time
+open notes and write hello	-	Open Notes	false	0.76	false	open notes and write hello
+stop please	-	-	true	1.65	false	stop please
+cancel that	-	-	true	1.65	false	cancel that
+open settings	-	-	false	0.48	false	open settings
+close window	-	-	false	0.48	false	close window
+switch tab	-	-	false	0.48	false	switch tab
+new window	-	-	false	0.48	false	new window
+scroll up	-	-	false	0.36	false	scroll up
+click that	-	-	true	1.65	false	click that
+press cmd t	-	-	false	0.48	false	press cmd t
+open safari then search google for London	London	Open Safari	false	0.76	false	open safari then search google for London
+go to Chrome and search for pizza	pizza	Open Google Chrome	false	0.76	false	go to Chrome and search for pizza
+apri safari poi cerca Roma	Roma	Open Safari	false	0.76	false	apri safari poi cerca Roma
+open safari and then scroll down	-	Open Safari	false	0.59	false	open safari and then scroll down
+open safari and search for pizza on google	pizza	Open Safari	false	0.76	false	open safari and search for pizza on google
+open google chrome and search Google for C++	C++	Open Google Chrome	false	0.76	false	open google chrome and search Google for C++
+Open Safari, and then search for Rome	Rome	Open Safari	false	0.76	false	Open Safari, and then search for Rome
+search flights on google	flights	-	false	0.76	false	search flights on google
+search on Google for pizza	-	-	false	0.76	false	search on Google for pizza
+search Google for books and read the first	-	-	false	0.76	false	search Google for books and read the first
+open safari and search for the best restaurants near me	-	Open Safari	true	1.65	false	open safari and search for the best restaurants near me
+look up weather on google	-	-	false	0.59	false	look up weather on google
+Open Chrome instead open Safari	-	-	false	0.59	false	open safari
+search for Rome actually Milan	-	-	false	0.76	false	search for Rome actually Milan
+open Safari actually	-	-	true	1.65	false	open Safari actually
+click Save actually click Cancel	-	-	false	0.59	false	click Save actually click Cancel
+write no actually yes	-	-	false	0.76	false	write no actually yes
+new tab and go to google	-	Press cmd+t	false	0.59	false	new tab and go to google
+open Maps, no, Safari	-	-	false	0.59	false	open safari
+open calculator and scroll down	-	Open Calculator	false	0.59	false	open calculator and scroll down
+open Safari then new tab	-	Open Safari	false	0.59	false	open Safari then new tab
+open Safari then click on Save	-	Open Safari	false	0.59	false	open Safari then click on Save
+click on “Continue”	-	-	false	0.48	false	click on “Continue”
+where is the search box	-	-	false	0.76	false	where is the search box
+open google.com	-	-	false	0.36	false	open google.com
+launch spotify	-	-	false	0.36	false	launch spotify
+start Spotify	-	-	false	0.48	false	start Spotify
+go to Gmail	-	-	false	0.36	false	go to Gmail
+vai su YouTube	-	-	false	0.36	false	vai su YouTube
+avvia Spotify	-	-	false	0.48	false	avvia Spotify
+apri il calendario	-	-	false	0.48	false	apri il calendario
+open a new tab	-	-	false	0.36	false	open a new tab
+new tab and then	-	Press cmd+t	true	1.65	false	new tab and then
+pause music	-	-	false	0.48	false	pause music
+stop it	-	-	false	0.48	false	stop it
+cancel please	-	-	true	1.65	false	cancel please
+type hello world	-	-	false	0.76	false	type hello world
+tell me	-	-	true	1.65	false	tell me
+how do i	-	-	true	1.65	false	how do i
+Open Safari and then search Google for flights to	-	Open Safari	true	1.65	false	Open Safari and then search Google for flights to
+Search Google for flights from	-	-	true	1.65	false	Search Google for flights from
+click on the	-	-	true	1.65	false	click on the
+Scroll down and then	-	Scroll down	true	1.65	false	Scroll down and then
+Find the label and	-	-	true	1.65	false	Find the label and
+Open Google Chrome and	-	Open Google Chrome	true	1.65	false	Open Google Chrome and
+what is the time	-	-	false	0.59	false	what is the time
+can you	-	-	false	0.48	false	can you
+what is	-	-	false	0.48	false	what is
+which one	-	-	false	0.48	false	which one
+show me where	-	-	false	0.48	false	show me where
+turn off the	-	-	true	1.65	false	turn off the
+open YouTube and play the first video	-	Open YouTube	false	0.59	false	open YouTube and play the first video
+Search Youtube for jazz	-	-	false	0.76	false	Search Youtube for jazz
+open youtube and search for jazz	-	Open YouTube	false	0.76	false	open youtube and search for jazz
+open Safari and then click Save	-	Open Safari	false	0.59	false	open Safari and then click Save
+open Safari and wait	-	-	false	0.59	false	open Safari and wait
+open Safari and don’t click Save	-	-	false	0.59	false	open Safari and don’t click Save
+open Safari and don't open Notes	-	-	false	0.59	false	open Safari and don't open Notes
+open Safari e aspetta	-	-	false	0.59	false	open Safari e aspetta
+open Safari e dopo cerca Roma	Roma	Open Safari	false	0.76	false	open Safari e dopo cerca Roma
+open Safari then search for tea	tea	Open Safari	false	0.76	false	open Safari then search for tea
+open Safari and then and open Notes	-	Open Safari	false	0.59	false	open Safari and then and open Notes
+open Safari and search Google for flights	flights	Open Safari	false	0.76	false	open Safari and search Google for flights
+open Safari and click on the button	-	Open Safari	false	0.59	false	open Safari and click on the button
+open Safari and then	-	Open Safari	true	1.65	false	open Safari and then
+open Safari e poi vai su Google	-	Open Safari	false	0.59	false	open Safari e poi vai su Google
+open Google Chrome and then click Save	-	Open Google Chrome	false	0.59	false	open Google Chrome and then click Save
+open Google Chrome and wait	-	-	false	0.59	false	open Google Chrome and wait
+open Google Chrome and don’t click Save	-	-	false	0.59	false	open Google Chrome and don’t click Save
+open Google Chrome and don't open Notes	-	-	false	0.59	false	open Google Chrome and don't open Notes
+open Google Chrome e aspetta	-	-	false	0.59	false	open Google Chrome e aspetta
+open Google Chrome e dopo cerca Roma	Roma	Open Google Chrome	false	0.76	false	open Google Chrome e dopo cerca Roma
+open Google Chrome then search for tea	tea	Open Google Chrome	false	0.76	false	open Google Chrome then search for tea
+open Google Chrome and then and open Notes	-	Open Google Chrome	false	0.59	false	open Google Chrome and then and open Notes
+open Google Chrome and search Google for flights	flights	Open Google Chrome	false	0.76	false	open Google Chrome and search Google for flights
+open Google Chrome and click on the button	-	Open Google Chrome	false	0.59	false	open Google Chrome and click on the button
+open Google Chrome and then	-	Open Google Chrome	true	1.65	false	open Google Chrome and then
+open Google Chrome e poi vai su Google	-	Open Google Chrome	false	0.59	false	open Google Chrome e poi vai su Google
+new tab and then click Save	-	Press cmd+t	false	0.59	false	new tab and then click Save
+new tab and wait	-	-	false	0.59	false	new tab and wait
+new tab and don’t click Save	-	-	false	0.59	false	new tab and don’t click Save
+new tab and don't open Notes	-	-	false	0.59	false	new tab and don't open Notes
+new tab e aspetta	-	-	false	0.59	false	new tab e aspetta
+new tab e dopo cerca Roma	-	Press cmd+t	false	0.76	false	new tab e dopo cerca Roma
+new tab then search for tea	-	Press cmd+t	false	0.76	false	new tab then search for tea
+new tab and then and open Notes	-	Press cmd+t	false	0.59	false	new tab and then and open Notes
+new tab and search Google for flights	flights	Press cmd+t	false	0.76	false	new tab and search Google for flights
+new tab and click on the button	-	Press cmd+t	false	0.59	false	new tab and click on the button
+new tab e poi vai su Google	-	Press cmd+t	false	0.59	false	new tab e poi vai su Google
+scroll down and then click Save	-	Scroll down	false	0.59	false	scroll down and then click Save
+scroll down and wait	-	-	false	0.59	false	scroll down and wait
+scroll down and don’t click Save	-	-	false	0.59	false	scroll down and don’t click Save
+scroll down and don't open Notes	-	-	false	0.59	false	scroll down and don't open Notes
+scroll down e aspetta	-	-	false	0.59	false	scroll down e aspetta
+scroll down e dopo cerca Roma	-	Scroll down	false	0.76	false	scroll down e dopo cerca Roma
+scroll down then search for tea	-	Scroll down	false	0.76	false	scroll down then search for tea
+scroll down and then and open Notes	-	Scroll down	false	0.59	false	scroll down and then and open Notes
+scroll down and search Google for flights	flights	Scroll down	false	0.76	false	scroll down and search Google for flights
+scroll down and click on the button	-	Scroll down	false	0.59	false	scroll down and click on the button
+scroll down and then	-	Scroll down	true	1.65	false	scroll down and then
+scroll down e poi vai su Google	-	Scroll down	false	0.59	false	scroll down e poi vai su Google
+apri Safari and then click Save	-	Open Safari	false	0.59	false	apri Safari and then click Save
+apri Safari and wait	-	-	false	0.59	false	apri Safari and wait
+apri Safari and don’t click Save	-	-	false	0.59	false	apri Safari and don’t click Save
+apri Safari and don't open Notes	-	-	false	0.59	false	apri Safari and don't open Notes
+apri Safari e aspetta	-	-	false	0.59	false	apri Safari e aspetta
+apri Safari e dopo cerca Roma	Roma	Open Safari	false	0.76	false	apri Safari e dopo cerca Roma
+apri Safari then search for tea	tea	Open Safari	false	0.76	false	apri Safari then search for tea
+apri Safari and then and open Notes	-	Open Safari	false	0.59	false	apri Safari and then and open Notes
+apri Safari and search Google for flights	flights	Open Safari	false	0.76	false	apri Safari and search Google for flights
+apri Safari and click on the button	-	Open Safari	false	0.59	false	apri Safari and click on the button
+apri Safari and then	-	Open Safari	true	1.65	false	apri Safari and then
+apri Safari e poi vai su Google	-	Open Safari	false	0.59	false	apri Safari e poi vai su Google
+scorri su and then click Save	-	Scroll up	false	0.59	false	scorri su and then click Save
+scorri su and wait	-	-	false	0.59	false	scorri su and wait
+scorri su and don’t click Save	-	-	false	0.59	false	scorri su and don’t click Save
+scorri su and don't open Notes	-	-	false	0.59	false	scorri su and don't open Notes
+scorri su e aspetta	-	-	false	0.59	false	scorri su e aspetta
+scorri su e dopo cerca Roma	-	Scroll up	false	0.76	false	scorri su e dopo cerca Roma
+scorri su then search for tea	-	Scroll up	false	0.76	false	scorri su then search for tea
+scorri su and then and open Notes	-	Scroll up	false	0.59	false	scorri su and then and open Notes
+scorri su and search Google for flights	flights	Scroll up	false	0.76	false	scorri su and search Google for flights
+scorri su and click on the button	-	Scroll up	false	0.59	false	scorri su and click on the button
+scorri su and then	-	Scroll up	true	1.65	false	scorri su and then
+scorri su e poi vai su Google	-	Scroll up	false	0.59	false	scorri su e poi vai su Google
+open Safari actually open Notes	-	-	false	0.59	false	open notes
+open Safari instead new tab	-	-	false	0.59	false	new tab
+open Safari no, scroll up	-	-	false	0.59	false	scroll up
+open Safari actually Chrome	-	-	false	0.59	false	open chrome
+open Safari anzi Note	-	-	false	0.59	false	open note
+open Safari invece apri Musica	-	-	false	0.59	false	apri musica
+open Safari actually something else	-	-	false	0.59	false	open Safari actually something else
+launch Safari actually open Notes	-	-	false	0.59	false	open notes
+launch Safari instead new tab	-	-	false	0.59	false	new tab
+launch Safari no, scroll up	-	-	false	0.59	false	scroll up
+launch Safari actually Chrome	-	-	false	0.59	false	open chrome
+launch Safari anzi Note	-	-	false	0.59	false	open note
+launch Safari invece apri Musica	-	-	false	0.59	false	apri musica
+launch Safari actually something else	-	-	false	0.59	false	launch Safari actually something else
+scroll down actually open Notes	-	-	false	0.59	false	open notes
+scroll down instead new tab	-	-	false	0.59	false	new tab
+scroll down no, scroll up	-	-	false	0.59	false	scroll up
+scroll down actually Chrome	-	-	false	0.59	false	scroll down actually Chrome
+scroll down anzi Note	-	-	false	0.59	false	scroll down anzi Note
+scroll down invece apri Musica	-	-	false	0.59	false	apri musica
+scroll down actually something else	-	-	false	0.59	false	scroll down actually something else
+click Save actually open Notes	-	-	false	0.59	false	open notes
+click Save instead new tab	-	-	false	0.59	false	new tab
+click Save no, scroll up	-	-	false	0.59	false	scroll up
+click Save actually Chrome	-	-	false	0.59	false	click Save actually Chrome
+click Save anzi Note	-	-	false	0.59	false	click Save anzi Note
+click Save invece apri Musica	-	-	false	0.59	false	apri musica
+click Save actually something else	-	-	false	0.59	false	click Save actually something else
+search Google for music actually open Notes	-	-	false	0.76	false	open notes
+search Google for music instead new tab	-	-	false	0.76	false	new tab
+search Google for music no, scroll up	music no, scroll up	-	false	0.76	false	scroll up
+search Google for music actually Chrome	-	-	false	0.76	false	search Google for music actually Chrome
+search Google for music anzi Note	-	-	false	0.76	false	search Google for music anzi Note
+search Google for music invece apri Musica	-	-	false	0.76	false	apri musica
+search Google for music actually something else	-	-	false	0.76	false	search Google for music actually something else
+type no actually open Notes	-	-	false	0.76	false	type no actually open Notes
+type no instead new tab	-	-	false	0.76	false	type no instead new tab
+type no no, scroll up	-	-	false	0.76	false	type no no, scroll up
+type no actually Chrome	-	-	false	0.76	false	type no actually Chrome
+type no anzi Note	-	-	false	0.76	false	type no anzi Note
+type no invece apri Musica	-	-	false	0.76	false	type no invece apri Musica
+type no actually something else	-	-	false	0.76	false	type no actually something else
+scrivi qualcosa actually open Notes	-	-	false	0.76	false	scrivi qualcosa actually open Notes
+scrivi qualcosa instead new tab	-	-	false	0.76	false	scrivi qualcosa instead new tab
+scrivi qualcosa no, scroll up	-	-	false	0.76	false	scrivi qualcosa no, scroll up
+scrivi qualcosa actually Chrome	-	-	false	0.76	false	scrivi qualcosa actually Chrome
+scrivi qualcosa anzi Note	-	-	false	0.76	false	scrivi qualcosa anzi Note
+scrivi qualcosa invece apri Musica	-	-	false	0.76	false	scrivi qualcosa invece apri Musica
+scrivi qualcosa actually something else	-	-	false	0.76	false	scrivi qualcosa actually something else
+apri Safari actually open Notes	-	-	false	0.59	false	open notes
+apri Safari instead new tab	-	-	false	0.59	false	new tab
+apri Safari no, scroll up	-	-	false	0.59	false	scroll up
+apri Safari actually Chrome	-	-	false	0.59	false	apri chrome
+apri Safari anzi Note	-	-	false	0.59	false	apri note
+apri Safari invece apri Musica	-	-	false	0.59	false	apri musica
+apri Safari actually something else	-	-	false	0.59	false	apri Safari actually something else
+digita un testo	-	-	false	0.76	false	digita un testo
+detta un messaggio	-	-	false	0.76	false	detta un messaggio
+insert some text	-	-	false	0.76	false	insert some text
+dictate hello	-	-	false	0.76	false	dictate hello
+inserisci il nome	-	-	false	0.76	false	inserisci il nome
+mostrami il contenuto della	-	-	true	1.65	false	mostrami il contenuto della
+open Chrome!	-	-	false	0.36	false	open Chrome!
+apri Safari, e cerca latte	latte	Open Safari	false	0.76	false	apri Safari, e cerca latte
+show me where the time is	-	-	false	0.59	false	show me where the time is
+open a new tab then go to google	-	Press cmd+t	false	0.59	false	open a new tab then go to google
+apri safari e dopo scorri giù	-	Open Safari	false	0.59	false	apri safari e dopo scorri giù
+scroll down, and then scroll up	-	Scroll down	false	0.59	false	scroll down, and then scroll up
+open Calculator and then right arrow	-	Open Calculator	false	0.59	false	open Calculator and then right arrow
+open safari and search for C++	C++	Open Safari	false	0.76	false	open safari and search for C++
+stop!	-	-	false	0.48	true	stop!
+open a new tab then left arrow	-	Press cmd+t	false	0.59	false	open a new tab then left arrow

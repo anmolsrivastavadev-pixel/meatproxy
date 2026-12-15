@@ -68,7 +68,7 @@ Use the chevron at the left of the bar for compact mode, preferences and session
 **Watch the screen while the app works.** Moving the mouse or typing in another app interrupts work when global input monitoring is available. Press **Esc twice within one second** to end a session and stop dictation. Stopping cannot undo completed actions.
 
 - The voice helper processes audio on this Mac. Transcribed requests can reach Codex. Apple dictation languages must be installed locally.
-- **Plan visual tasks during speech pauses** is off by default. Enabling it can send an unfinished request and screenshot to Codex and use quota even if you change your mind. Visual actions wait for the matching final transcript.
+- **Plan visual tasks during speech pauses** is on by default. Turn it off in Preferences to wait for the final phrase. Early planning can send an unfinished request and screenshot to Codex and use quota even if you change your mind. Visual actions wait for the matching final transcript.
 - Unmatched commands can fall back to visual control. That sends the request, preferences, front app name and main-display images to Codex in an ephemeral thread. Close private windows and hide notifications first. The app does not save screenshot files. Codex manages sign-in and service usage.
 - The app filters some sensitive windows, checks coordinates and focus, and caps a request at 48 rounds of up to 10 actions each. These checks can miss sensitive information. Avoid passwords, private messages, payments and irreversible tasks.
 - The visual planner uses structured responses. It can misunderstand a label or click the wrong target. New actions can occur without another confirmation. A change of focus can interrupt a sequence. The app checks the new screen before continuing. It stops after 60 seconds without progress, five successive action batches with no visible effect or six consecutive wait-only batches.
@@ -88,7 +88,7 @@ The default tests use local fixtures and isolated controls. The account probe ch
 swift test -c release --scratch-path "$(mktemp -d)"
 ```
 
-Speech timing tests cover 251 English and Italian inputs compared with Volo 1.2.1. The tests check command boundaries, early navigation, corrections and incomplete phrases. Live results depend on the speech recognizer, browser, network and model. These tests do not establish full equivalence.
+Speech timing tests cover 393 English and Italian inputs compared with Volo 1.2.1. The tests check command boundaries, early navigation, corrections and incomplete phrases. Live results depend on the speech recognizer, browser, network and model. These tests do not establish full equivalence.
 
 The Swift package has no external library dependencies. See [Flow](Sources/Meat/Flow.swift) for command routing, [Voice](Sources/Meat/Voice.swift) for the helper, [Desktop](Sources/Meat/Desktop.swift) for local actions and [Agent](Sources/Meat/Agent.swift) for the Codex protocol. Please include a minimal reproduction, macOS version and sanitised test data in bug reports.
 

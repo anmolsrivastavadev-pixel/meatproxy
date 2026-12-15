@@ -128,7 +128,7 @@ struct Console: View {
     let open: () -> Void
     let restart: () -> Void
     @State private var custom = false
-    @AppStorage("planDuringSpeech") private var planning = false
+    @AppStorage("planDuringSpeech") private var planning = true
     @AppStorage("waitForSpeech") private var wait = false
     @AppStorage("instructions") private var notes = ""
     @AppStorage("dictation") private var language = "en-US"
@@ -205,7 +205,7 @@ struct Console: View {
                 }
             }
             Spacer(minLength: 0)
-            Text("Actions run automatically. Visual tasks send screenshots to Codex. Move the mouse to interrupt or press Esc twice to end.")
+            Text("Actions run automatically. Visual tasks send screenshots to Codex. With early planning on, this can include unfinished speech during pauses. Move the mouse to interrupt or press Esc twice to end.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(action: { if custom { custom = false } else { open() } }) {
                 Text(custom ? "Done" : "Open meatproxy  →").fontWeight(.semibold)
