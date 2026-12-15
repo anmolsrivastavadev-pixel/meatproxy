@@ -1,0 +1,365 @@
+import AppKit
+import ScreenCaptureKit
+import Vision
+
+struct DesktopStep: Codable, Equatable {
+    var op: String
+    var x, y, toX, toY, amount: Int?
+    var text, key: String?
+    var modifiers: [String]?
+}
+
+private struct DesktopError: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+struct Snapshot {
+    let jpeg: Data
+    let width, height: Int
+    let app: String
+    var pid: pid_t = -1
+    var bounds: CGRect = .zero
+    var excluded: [CGRect] = []
+
+    func point(_ x: Int?, _ y: Int?) throws -> CGPoint {
+        guard let x, let y, (0..<width).contains(x), (0..<height).contains(y), !bounds.isEmpty else {
+            throw DesktopError("Point outside the captured display.")
+        }
+        let result = CGPoint(x: bounds.minX + CGFloat(x) * bounds.width / CGFloat(width),
+                       y: bounds.minY + CGFloat(y) * bounds.height / CGFloat(height))
+        guard !excluded.contains(where: { $0.contains(result) }) else {
+            throw DesktopError("Move protected windows away from the target first.")
+        }
+        return result
+    }
+}
+
+enum QuickCommand: Equatable {
+    case open(String), search(String?, String), scroll(Int), locate(String, click: Bool)
+
+    static func parse(_ raw: String) -> Self? {
+        let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        func match(_ pattern: String) -> [String]? {
+            guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+                  let hit = re.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else { return nil }
+            return (1..<hit.numberOfRanges).map { index in
+                Range(hit.range(at: index), in: line).map { String(line[$0]) } ?? ""
+            }
+        }
+        if let fields = match(#"^(?:(?:open|launch|apri) (.+?) (?:and|e) )?(?:search(?: google)? for|google|cerca(?: su google)?) (.+)$"#) {
+            return .search(fields[0].isEmpty ? nil : fields[0], fields[1])
+        }
+        if let fields = match(#"^(?:scroll|scorri) (up|down|su|giù)[.!]?$"#) {
+            return .scroll(["up", "su"].contains(fields[0].lowercased()) ? 560 : -560)
+        }
+        if let fields = match(#"^(highlight|mark|evidenzia|click(?: on)?|clicca(?: su)?) (.+)$"#) {
+            return .locate(fields[1], click: fields[0].lowercased().hasPrefix("clic"))
+        }
+        if let fields = match(#"^(?:open|start|launch|apri|avvia) (.+?)[.!]?$"#) {
+            return .open(fields[0])
+        }
+        return nil
+    }
+
+    static func searchURL(_ query: String) -> URL? {
+        var url = URLComponents()
+        url.scheme = "https"
+        url.host = "www.google.com"
+        url.path = "/search"
+        url.queryItems = [.init(name: "q", value: query)]
+        url.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return url.url
+    }
+}
+
+@MainActor final class MacDesktop {
+    var slow = false
+    var alreadyOpened: String?
+    private let workspace = NSWorkspace.shared
+    private var previous: NSRunningApplication?
+    private var marker: NSPanel?
+    private let ownPID = ProcessInfo.processInfo.processIdentifier
+
+    func rememberFocus() {
+        if let app = workspace.frontmostApplication, app.processIdentifier != ownPID {
+            previous = app
+        }
+    }
+
+    func restoreFocus() {
+        if workspace.frontmostApplication?.processIdentifier == ownPID, let previous, !previous.isTerminated {
+            previous.activate(options: [])
+        }
+    }
+
+    private func protected(_ bundle: String) -> Bool {
+        let blocked = ["terminal", "iterm", "warp-stable", "ghostty", "alacritty", "wezterm",
+                       "kitty", "password", "systempreferences", "keychain", "securityagent",
+                       "loginwindow", "authkit", "bitwarden", "keepass", "wallet", "scripteditor"]
+        return blocked.contains(where: { bundle.lowercased().contains($0) })
+    }
+
+    private func activeApp() throws -> NSRunningApplication {
+        guard let app = workspace.frontmostApplication, app.processIdentifier != ownPID,
+              let id = app.bundleIdentifier?.lowercased() else {
+            throw DesktopError("Focus the app you want to control first.")
+        }
+        guard !protected(id) else {
+            throw DesktopError("Switch away from this sensitive app before continuing.")
+        }
+        return app
+    }
+
+    private let browsers = [
+        "safari": "com.apple.Safari", "chrome": "com.google.Chrome", "google chrome": "com.google.Chrome",
+        "firefox": "org.mozilla.firefox", "arc": "company.thebrowser.Browser",
+        "brave": "com.brave.Browser", "edge": "com.microsoft.edgemac"
+    ]
+
+    private func application(_ name: String) -> URL? {
+        let key = name.lowercased()
+        let known = ["calculator": "com.apple.calculator", "notes": "com.apple.Notes",
+                     "calcolatrice": "com.apple.calculator", "note": "com.apple.Notes",
+                     "music": "com.apple.Music", "finder": "com.apple.finder",
+                     "vs code": "com.microsoft.VSCode", "spotify": "com.spotify.client"]
+        if let id = browsers[key] ?? known[key], let url = workspace.urlForApplication(withBundleIdentifier: id) {
+            return url
+        }
+        guard !name.contains("/"), !name.contains("\0"), !name.hasPrefix(".") else { return nil }
+        for folder in ["/Applications", "/System/Applications", "/System/Applications/Utilities",
+                       "/Applications/Utilities", NSHomeDirectory() + "/Applications"] {
+            let path = URL(fileURLWithPath: folder).appendingPathComponent(name + ".app")
+            if Bundle(url: path)?.bundleIdentifier != nil { return path }
+        }
+        return nil
+    }
+
+    func openApp(_ name: String) async throws {
+        try Task.checkCancellation()
+        if let app = application(name) {
+            _ = try await workspace.openApplication(at: app, configuration: .init())
+            return
+        }
+        let sites = ["youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com",
+                     "github": "github.com", "reddit": "reddit.com", "wikipedia": "wikipedia.org",
+                     "netflix": "netflix.com", "chatgpt": "chatgpt.com", "linkedin": "linkedin.com"]
+        guard let host = sites[name.lowercased()], let url = URL(string: "https://" + host),
+              workspace.open(url) else { throw DesktopError("Couldn’t find \(name).") }
+    }
+
+    func local(_ prompt: String) async throws -> String? {
+        let early = alreadyOpened
+        alreadyOpened = nil
+        try Task.checkCancellation()
+        switch QuickCommand.parse(prompt) {
+        case .open(let name):
+            if early?.caseInsensitiveCompare(name) != .orderedSame {
+                do { try await openApp(name) } catch is CancellationError { throw CancellationError() }
+                catch { return nil }
+            }
+            return "Opened \(name)"
+        case .search(let browser, let query):
+            guard let url = QuickCommand.searchURL(query) else { return nil }
+            if let browser {
+                guard let id = browsers[browser.lowercased()] else { return nil }
+                guard let app = workspace.urlForApplication(withBundleIdentifier: id) else {
+                    throw DesktopError("Couldn’t find \(browser).")
+                }
+                _ = try await workspace.open([url], withApplicationAt: app, configuration: .init())
+            } else if !workspace.open(url) { throw DesktopError("Couldn’t open your browser.") }
+            return "Searched Google"
+        case .scroll(let amount):
+            _ = try activeApp()
+            guard let location = CGEvent(source: nil)?.location else { throw DesktopError("Pointer unavailable.") }
+            try scroll(amount, location)
+            return "Scrolled"
+        case let .locate(label, click):
+            let frame = try await capture()
+            let matches = try await Self.find(label, image: frame.jpeg)
+            guard matches.count == 1, let center = matches.first else { return nil }
+            let step = DesktopStep(op: click ? "click" : "mark",
+                                   x: Int(center.x * CGFloat(frame.width)), y: Int(center.y * CGFloat(frame.height)))
+            try await perform(step, in: frame)
+            return (click ? "Clicked " : "Highlighted ") + label
+        case nil: return nil
+        }
+    }
+
+    nonisolated private static func find(_ label: String, image: Data) async throws -> [CGPoint] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US", "it-IT"]
+        try VNImageRequestHandler(data: image).perform([request])
+        return (request.results ?? []).compactMap { observation in
+            guard let text = observation.topCandidates(1).first?.string,
+                  text.localizedCaseInsensitiveCompare(label) == .orderedSame else { return nil }
+            return CGPoint(x: observation.boundingBox.midX, y: 1 - observation.boundingBox.midY)
+        }
+    }
+
+    func capture() async throws -> Snapshot {
+        try Task.checkCancellation()
+        let app = try activeApp()
+        guard CGPreflightScreenCaptureAccess() else { throw DesktopError("Enable Screen Recording for meatproxy.") }
+        let screen = CGMainDisplayID()
+        let area = CGDisplayBounds(screen)
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: { $0.displayID == screen }) else {
+            throw DesktopError("Main display unavailable.")
+        }
+        let hidden = content.applications.filter { $0.processID == ownPID || protected($0.bundleIdentifier) }
+        // Hidden windows can still receive clicks. Block their screen regions, too.
+        let hiddenIDs = Set(hidden.map { $0.processID })
+        let excluded = content.windows.compactMap { window -> CGRect? in
+            guard let owner = window.owningApplication, hiddenIDs.contains(owner.processID),
+                  window.windowLayer == 0 else { return nil }
+            return window.frame
+        }
+        let filter = SCContentFilter(display: display, excludingApplications: hidden, exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        let scale = min(1, 1600 / max(area.width, area.height))
+        config.width = Int(area.width * scale)
+        config.height = Int(area.height * scale)
+        config.showsCursor = false
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        try Task.checkCancellation()
+        guard try activeApp().processIdentifier == app.processIdentifier,
+              let bytes = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.82])
+        else { throw DesktopError("Screen changed. Try again.") }
+        return Snapshot(jpeg: bytes, width: image.width, height: image.height,
+                        app: app.localizedName ?? "Mac", pid: app.processIdentifier, bounds: area, excluded: excluded)
+    }
+
+    private func send(_ event: CGEvent?) {
+        event?.setIntegerValueField(.eventSourceUserData, value: 0x4D505859)
+        event?.post(tap: .cghidEventTap)
+    }
+
+    private func scroll(_ amount: Int, _ point: CGPoint) throws {
+        guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
+        guard (-3000...3000).contains(amount), amount != 0,
+              let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                  wheel1: Int32(amount), wheel2: 0, wheel3: 0) else {
+            throw DesktopError("Invalid scroll distance.")
+        }
+        event.location = point
+        send(event)
+    }
+
+    private func highlight(_ point: CGPoint) {
+        marker?.orderOut(nil)
+        let y = CGDisplayBounds(CGMainDisplayID()).height - point.y
+        let panel = NSPanel(contentRect: NSRect(x: point.x-22, y: y-22, width: 44, height: 44),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.level = .statusBar
+        panel.ignoresMouseEvents = true
+        panel.contentView?.wantsLayer = true
+        panel.contentView?.layer?.borderColor = NSColor.systemOrange.cgColor
+        panel.contentView?.layer?.borderWidth = 4
+        panel.contentView?.layer?.cornerRadius = 22
+        panel.orderFrontRegardless()
+        marker = panel
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak panel] in panel?.orderOut(nil) }
+    }
+
+    private func validate(_ frame: Snapshot) throws {
+        try Task.checkCancellation()
+        guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
+        guard try activeApp().processIdentifier == frame.pid, CGDisplayBounds(CGMainDisplayID()) == frame.bounds else {
+            throw DesktopError("Focus or screen changed. Try again.")
+        }
+    }
+
+    func perform(_ step: DesktopStep, in frame: Snapshot) async throws {
+        try Task.checkCancellation()
+        if step.op == "observe" { return }
+        if step.op == "mark" { highlight(try frame.point(step.x, step.y)); return }
+        try validate(frame)
+        switch step.op {
+        case "scroll":
+            try scroll(step.amount ?? 0, frame.point(step.x, step.y))
+        case "key":
+            try press(step)
+        case "type":
+            guard let text = step.text, text.utf16.count <= 4000 else { throw DesktopError("Text too long or missing.") }
+            for scalar in text.unicodeScalars {
+                try validate(frame)
+                let units = Array(String(scalar).utf16)
+                for down in [true, false] {
+                    let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+                    event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                    send(event)
+                }
+                try await Task.sleep(for: .milliseconds(3))
+            }
+        case "move", "click", "rightClick", "doubleClick", "drag":
+            let start = try frame.point(step.x, step.y)
+            let end = step.op == "drag" ? try frame.point(step.toX, step.toY) : start
+            let right = step.op == "rightClick"
+            let button: CGMouseButton = right ? .right : .left
+            func mouse(_ kind: CGEventType, _ position: CGPoint, _ count: Int = 1) {
+                let event = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: position, mouseButton: button)
+                event?.setIntegerValueField(.mouseEventClickState, value: Int64(count))
+                send(event)
+            }
+            if slow, let origin = CGEvent(source: nil)?.location {
+                for i in 1...15 {
+                    try validate(frame)
+                    mouse(.mouseMoved, CGPoint(x: origin.x + (start.x-origin.x) * CGFloat(i)/15,
+                                               y: origin.y + (start.y-origin.y) * CGFloat(i)/15))
+                    try await Task.sleep(for: .milliseconds(15))
+                }
+            }
+            try validate(frame)
+            mouse(.mouseMoved, start)
+            if step.op == "move" { return }
+            for count in 1...(step.op == "doubleClick" ? 2 : 1) {
+                try validate(frame)
+                var last = start
+                mouse(right ? .rightMouseDown : .leftMouseDown, start, count)
+                defer { mouse(right ? .rightMouseUp : .leftMouseUp, last, count) }
+                if step.op == "drag" {
+                    for i in 1...20 {
+                        try await Task.sleep(for: .milliseconds(slow ? 20 : 8))
+                        try validate(frame)
+                        last = CGPoint(x: start.x + (end.x-start.x) * CGFloat(i)/20,
+                                       y: start.y + (end.y-start.y) * CGFloat(i)/20)
+                        mouse(.leftMouseDragged, last)
+                    }
+                }
+            }
+        default: throw DesktopError("Unsupported action.")
+        }
+    }
+
+    private func press(_ step: DesktopStep) throws {
+        let names: [String: CGKeyCode] = [
+            "a":0,"s":1,"d":2,"f":3,"h":4,"g":5,"z":6,"x":7,"c":8,"v":9,"b":11,
+            "q":12,"w":13,"e":14,"r":15,"y":16,"t":17,"1":18,"2":19,"3":20,"4":21,
+            "6":22,"5":23,"=":24,"9":25,"7":26,"-":27,"8":28,"0":29,"]":30,"o":31,
+            "u":32,"[":33,"i":34,"p":35,"return":36,"enter":36,"l":37,"j":38,"'":39,
+            "k":40,";":41,",":43,"/":44,"n":45,"m":46,".":47,"tab":48,"space":49,
+            "delete":51,"backspace":51,"escape":53,"home":115,"pageup":116,"end":119,
+            "pagedown":121,"left":123,"right":124,"down":125,"up":126
+        ]
+        guard let code = names[step.key?.lowercased() ?? ""] else { throw DesktopError("Unknown key.") }
+        var flags = CGEventFlags()
+        for modifier in step.modifiers ?? [] {
+            switch modifier.lowercased() {
+            case "command", "cmd": flags.insert(.maskCommand)
+            case "shift": flags.insert(.maskShift)
+            case "option", "alt": flags.insert(.maskAlternate)
+            case "control", "ctrl": flags.insert(.maskControl)
+            default: throw DesktopError("Unknown key modifier.")
+            }
+        }
+        for down in [true,false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+            event?.flags = flags
+            send(event)
+        }
+    }
+}

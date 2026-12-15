@@ -1,0 +1,63 @@
+import XCTest
+import SwiftUI
+@testable import Meat
+
+final class FlowTests: XCTestCase {
+    func testEscapeDeadline() {
+        var gate = EscapePair()
+        XCTAssertFalse(gate.press(1))
+        XCTAssertFalse(gate.press(2.1))
+        XCTAssertTrue(gate.press(2.3))
+        XCTAssertFalse(gate.press(2.4))
+    }
+
+    @MainActor func testExactStopPhrase() {
+        XCTAssertTrue(Flow.isStop(" Stop! "))
+        XCTAssertTrue(Flow.isStop("Ferma."))
+        XCTAssertFalse(Flow.isStop("search for bus stop"))
+    }
+
+    @MainActor func testSubmitAndEnd() {
+        let flow = Flow()
+        var hidden = false
+        flow.hideBar = { hidden = true }
+        flow.draft = "stop"
+        flow.send()
+        XCTAssertEqual(flow.response,"Stopped")
+        XCTAssertTrue(flow.draft.isEmpty)
+        flow.escape(at: 1)
+        flow.escape(at: 1.3)
+        XCTAssertTrue(hidden)
+        XCTAssertTrue(flow.response.isEmpty)
+        XCTAssertFalse(flow.busy)
+    }
+
+    @MainActor func testNativeSendCycles() async throws {
+        _ = NSApplication.shared
+        let flow = Flow()
+        let panel = PalettePanel(contentRect: NSRect(x: 0,y: 0,width: 490,height: 66),
+                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let view = NSHostingView(rootView: Strip(flow: flow, resize: { _ in }))
+        panel.contentView = view
+        func button(in root: NSView) -> NSButton? {
+            if let b = root as? NSButton, b.toolTip == "Send" { return b }
+            for child in root.subviews {
+                if let result = button(in: child) { return result }
+            }
+            return nil
+        }
+        for _ in 0..<5 {
+            flow.response = ""
+            flow.draft = "stop"
+            for _ in 0..<40 where button(in: view) == nil {
+                view.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(15))
+            }
+            let pad = try XCTUnwrap(button(in: view))
+            pad.performClick(nil)
+            XCTAssertTrue(flow.draft.isEmpty)
+            XCTAssertEqual(flow.response,"Stopped")
+            try await Task.sleep(for: .milliseconds(40))
+        }
+    }
+}

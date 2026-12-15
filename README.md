@@ -1,0 +1,77 @@
+# meatproxy
+
+Inspired by [Volo](https://github.com/federicobarrosgiuffrida/Volo), meatproxy is an independently implemented, open-source macOS assistant.
+
+<img src="Docs/icon.png" alt="meatproxy waveform" width="96" align="right">
+
+Press **Control–Space**, type **Open Calculator**, then hit Return. The command bar floats above your other windows. You can also speak, point out a control by its label or ask Codex to work through a task on the main display.
+
+**Early preview · macOS 26+ · Swift 6.2+ · MIT**
+
+## Get started
+
+Install Xcode and select it as your developer directory. Clone this repository, then build and open the app.
+
+```sh
+git clone https://github.com/anmolsrivastavadev-pixel/meatproxy.git
+cd meatproxy
+./build.sh
+open dist/meatproxy.app
+```
+
+You can move the app to Applications before the first launch. Quit any older version first. This build is signed locally. For a consistent identity across builds, use `SIGN_AS="Apple Development: Your Name (TEAMID)" ./build.sh` with your own certificate. Rebuilding with an ad hoc signature can require fresh permissions.
+
+### Choose what to enable
+
+| Feature | Setup |
+| --- | --- |
+| Open apps and websites | Choose **Open command bar**. No Codex account required. |
+| Dictation | Install English (US) or Italian in System Settings → Keyboard → Dictation. Pick the same language in Preferences and allow microphone access when you press the mic. |
+| Find onscreen text | Add the current app under Privacy & Security → Screen & System Audio Recording, in the screen recording list above the audio-only list. |
+| Click, scroll and type | Enable the current app under Privacy & Security → Accessibility. |
+| Visual tasks | Install a recent [Codex CLI](https://developers.openai.com/codex/cli/) with app-server support, sign in with ChatGPT and choose **Refresh**. You need an account with an image-capable model and both screen and accessibility permissions. |
+
+The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `~/.local/bin` for Codex. Settings shows the detected shortcut. If Control–Space is taken, try Control–Option–Space or the waveform icon in the menu bar. Use **Show in Finder** to distinguish builds when updating permissions. Remove stale entries, add the current app and restart.
+
+## Try it
+
+| Command | How it works |
+| --- | --- |
+| Open Notes | Launches an installed app locally. |
+| Open Safari and search Google for the Northern Lights | Sends your query to Google in Safari. |
+| Scroll down | Scrolls under the pointer. |
+| Highlight Save | Looks for one matching label with Apple Vision and draws a ring around it. |
+| Click on Save | Attempts an exact local match. Use a disposable document. |
+| Apri Calcolatrice | Opens Calculator using an Italian command. |
+| Find the font size selector and tell me which size is selected | Sends a screenshot to Codex if no local shortcut applies. |
+
+Use the waveform at the left of the bar for compact mode, preferences and session controls. Press the mic again to stop listening. Dictation can launch an app before you finish a compound command. Enable **Wait for the whole phrase** to delay it. Preferences also lets you set an optional model ID, visual instructions, pointer speed and priority modes. Priority depends on account support and can use more quota. Ultrafast also requests low reasoning effort.
+
+## Control and privacy
+
+**Watch the screen while the app works.** Moving the mouse or typing in another app interrupts work when global input monitoring is available. Press **Esc twice within one second** to end a session and stop dictation. Stopping cannot undo completed actions.
+
+- The voice helper processes audio on this Mac. Transcribed requests can reach Codex. Apple dictation languages must be installed locally.
+- Unmatched commands can fall back to visual control. That sends the request, preferences, front app name and main-display images to Codex in an ephemeral thread. Close private windows and hide notifications first. The app does not save screenshot files. Codex manages sign-in and service usage.
+- The app filters some sensitive windows, checks coordinates and focus, and caps a request at 48 rounds of up to 10 actions each. These checks can miss sensitive information. Avoid passwords, private messages, payments and irreversible tasks.
+- The visual planner uses structured responses. It can misunderstand a label or click the wrong target. New actions can occur without another confirmation. A change of focus can interrupt a sequence.
+
+## Development
+
+```sh
+swift test -c release
+MEATPROXY_CHECK_CODEX=1 swift test -c release --filter testOptionalAccountProbe
+MEATPROXY_CHECK_VISION=1 swift test -c release --filter testOptionalVisualProbe
+```
+
+The default tests use local fixtures and isolated controls. The account probe checks a signed-in CLI. The visual probe sends a generated solid red image to your model and consumes quota. Neither probe captures your desktop. On an iCloud-synced checkout, use a local scratch directory if signing fails.
+
+```sh
+swift test -c release --scratch-path "$(mktemp -d)"
+```
+
+The Swift package has no external library dependencies. See [Flow](Sources/Meat/Flow.swift) for command routing, [Voice](Sources/Meat/Voice.swift) for the helper, [Desktop](Sources/Meat/Desktop.swift) for local actions and [Agent](Sources/Meat/Agent.swift) for the Codex protocol. Please include a minimal reproduction, macOS version and sanitised test data in bug reports.
+
+## Project
+
+Created by [Anmol Srivastava](https://github.com/anmolsrivastavadev-pixel) with AI-assisted development. Independent of OpenAI and the Volo project. Released under the [MIT licence](LICENSE).

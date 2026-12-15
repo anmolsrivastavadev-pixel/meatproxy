@@ -1,0 +1,281 @@
+import AVFoundation
+import Foundation
+import Speech
+
+private struct AudioIssue: LocalizedError {
+    var errorDescription: String?
+    init(_ text: String) { errorDescription = text }
+}
+
+// A final recognizer segment may be only one clause of a command.
+struct PhraseWindow {
+    private var committed = ""
+    private var interim = ""
+    // A volatile DictationTranscriber result may span several pauses. Preserve
+    // the consumed word boundary until that specific segment is finalized.
+    private var finalizedThrough = -1.0
+    private var segmentStart = -1.0
+    private var consumedWords = 0
+    private var segmentWords = 0
+    private var changed = 0.0
+    private var sound = 0.0
+    private var launched = false
+    var text: String { [committed, interim].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    mutating func heard(at now: Double) { sound = now }
+
+    mutating func accept(_ words: String, start: Double, end: Double, final: Bool, now: Double) {
+        guard start >= finalizedThrough, end >= start else { return }
+        let previous = text
+        if start != segmentStart {
+            consumedWords = 0
+            segmentStart = start
+        }
+        let pieces = words.split(whereSeparator: { $0.isWhitespace })
+        segmentWords = pieces.count
+        interim = pieces.dropFirst(consumedWords).joined(separator: " ")
+        if final {
+            committed = text
+            interim = ""
+            finalizedThrough = end
+            consumedWords = 0
+            segmentWords = 0
+        }
+        if previous != text { changed = now }
+    }
+
+    private var tokens: [String] {
+        text.split(whereSeparator: { $0.isWhitespace || $0 == "," })
+            .map { String($0).trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty }
+    }
+
+    mutating func firstApp() -> String? {
+        let parts = tokens
+        guard !launched, let verb = parts.first?.lowercased(), ["open", "launch", "apri"].contains(verb),
+              let split = parts.firstIndex(where: { $0.lowercased() == (verb == "apri" ? "e" : "and") }),
+              (2...5).contains(split), parts.count > split + 1 else { return nil }
+        launched = true
+        return parts[1..<split].joined(separator: " ")
+    }
+
+    mutating func take(at now: Double) -> String? {
+        guard !text.isEmpty else { return nil }
+        let dangling = ["open", "launch", "apri", "and", "then", "e", "poi", "per", "for", "the", "to",
+                        "a", "in", "on", "il", "la", "di", "search", "cerca", "type", "scrivi"]
+        let unfinished = dangling.contains(tokens.last?.lowercased() ?? "")
+        let quiet = now - sound
+        let stable = now - changed
+        if unfinished {
+            guard stable >= 6 else { return nil }
+        } else {
+            guard stable >= 0.45, quiet >= 0.75 || stable >= 2.5 else { return nil }
+        }
+        let result = unfinished ? "" : text
+        consumedWords = max(consumedWords, segmentWords)
+        committed = ""
+        interim = ""
+        launched = false
+        return result
+    }
+}
+
+private enum Wire: Codable {
+    case online, level, error(String)
+    case words(String, Double, Double, Bool)
+}
+
+@MainActor final class Dictation {
+    var partial: (String) -> Void = { _ in }
+    var finalText: (String) -> Void = { _ in }
+    var early: (String) -> Void = { _ in }
+    var failure: (String) -> Void = { _ in }
+
+    private var process: Process?
+    private var lifeline: Pipe?
+    private var clock: Task<Void, Never>?
+    private var reader: Task<Void, Never>?
+    private var window = PhraseWindow()
+    private var epoch = UUID()
+    private var online = false
+    private var ignoring = false
+
+    func start(locale: String) async throws {
+        stop()
+        let ticket = epoch
+        let allowed = await AVCaptureDevice.requestAccess(for: .audio)
+        guard epoch == ticket, !Task.isCancelled else { throw CancellationError() }
+        guard allowed else { throw AudioIssue("Allow microphone access in Privacy & Security.") }
+        guard let url = Bundle.main.executableURL else { throw AudioIssue("Missing audio helper.") }
+        try launch(url, arguments: ["--dictate", locale])
+    }
+
+    func launch(_ url: URL, arguments: [String]) throws {
+        let child = Process()
+        let fromChild = Pipe()
+        let toChild = Pipe()
+        child.executableURL = url
+        child.arguments = arguments
+        child.standardOutput = fromChild
+        child.standardInput = toChild
+        child.standardError = FileHandle.nullDevice
+        try child.run()
+        process = child
+        lifeline = toChild
+        let ticket = epoch
+        let handle = fromChild.fileHandleForReading
+        reader = Task { [weak self] in
+            do {
+                for try await line in handle.bytes.lines {
+                    guard let self, self.epoch == ticket else { return }
+                    let event = try JSONDecoder().decode(Wire.self, from: Data(line.utf8))
+                    self.receive(event)
+                }
+            } catch {}
+            guard let self, self.epoch == ticket else { return }
+            self.fail("Dictation stopped. Check the input device or type your command.")
+        }
+        let began = ProcessInfo.processInfo.systemUptime
+        clock = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, self.epoch == ticket else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                if !self.online && now - began > 15 {
+                    self.fail("No microphone input. Check the selected microphone and dictation language.")
+                    return
+                }
+                if let command = self.window.take(at: now) {
+                    let shouldSubmit = !self.ignoring && !command.isEmpty
+                    self.ignoring = false
+                    self.partial("")
+                    if shouldSubmit { self.finalText(command) }
+                }
+            }
+        }
+    }
+
+    private func receive(_ event: Wire) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch event {
+        case .online: online = true
+        case .level: window.heard(at: now)
+        case .error(let reason): fail(reason)
+        case .words(let value, let begin, let end, let final):
+            window.accept(value, start: begin, end: end, final: final, now: now)
+            if window.text.isEmpty { ignoring = false }
+            if !ignoring {
+                partial(window.text)
+                if let name = window.firstApp() { early(name) }
+            }
+        }
+    }
+
+    private func fail(_ reason: String) {
+        stop()
+        failure(reason)
+    }
+
+    func discard() {
+        ignoring = !window.text.isEmpty
+        partial("")
+    }
+
+    func stop() {
+        epoch = UUID()
+        clock?.cancel()
+        reader?.cancel()
+        try? lifeline?.fileHandleForWriting.close()
+        if let process, process.isRunning { process.terminate() }
+        lifeline = nil
+        process = nil
+        online = false
+        ignoring = false
+        window = PhraseWindow()
+    }
+
+    deinit { try? lifeline?.fileHandleForWriting.close() }
+}
+
+// Only text and timing signals cross the process boundary. Serialize writes so a
+// microphone callback and a transcript update can never interleave JSON lines.
+private let outputQueue = DispatchQueue(label: "meatproxy.speech.pipe")
+private func publish(_ message: Wire) {
+    outputQueue.sync {
+        do {
+            var data = try JSONEncoder().encode(message)
+            data.append(10)
+            try FileHandle.standardOutput.write(contentsOf: data)
+        } catch { exit(1) }
+    }
+}
+
+private func streamSpeech(_ language: String) async throws {
+    guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)),
+          await DictationTranscriber.installedLocales.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) })
+    else { throw AudioIssue("Install \(language) in System Settings → Keyboard → Dictation.") }
+
+    let recognizer = DictationTranscriber(locale: locale, preset: .progressiveLongDictation)
+    let engine = AVAudioEngine()
+    let node = engine.inputNode
+    let input = node.outputFormat(forBus: 0)
+    guard input.sampleRate > 0, input.channelCount > 0,
+          let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [recognizer]),
+          let converter = AVAudioConverter(from: input, to: target) else {
+        throw AudioIssue("Select a working microphone in System Settings → Sound.")
+    }
+    let analyzer = SpeechAnalyzer(modules: [recognizer])
+    try await analyzer.prepareToAnalyze(in: target)
+    let (frames, feed) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(48))
+    try await analyzer.start(inputSequence: frames)
+    var first = true
+    node.installTap(onBus: 0, bufferSize: 2048, format: input) { buffer, _ in
+        guard buffer.frameLength > 0, buffer.format == input else { return }
+        let capacity = ceil(Double(buffer.frameLength) * target.sampleRate / input.sampleRate) + 64
+        guard let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(capacity)) else { return }
+        var used = false
+        var issue: NSError?
+        let status = converter.convert(to: converted, error: &issue) { _, flags in
+            if used { flags.pointee = .noDataNow; return nil }
+            flags.pointee = .haveData
+            used = true
+            return buffer
+        }
+        if status == .error {
+            publish(.error("Microphone format changed. Restart dictation."))
+            exit(1)
+        }
+        guard converted.frameLength > 0 else { return }
+        if first { first = false; publish(.online) }
+        if let samples = buffer.floatChannelData?[0] {
+            let count = Int(buffer.frameLength)
+            var power: Float = 0
+            for i in 0..<count { power += samples[i] * samples[i] }
+            if power > Float(count) * 0.0001 { publish(.level) }
+        }
+        feed.yield(AnalyzerInput(buffer: converted))
+    }
+    try engine.start()
+    defer { engine.stop(); feed.finish() }
+    for try await segment in recognizer.results {
+        publish(.words(String(segment.text.characters), segment.range.start.seconds,
+                       segment.range.end.seconds, segment.isFinal))
+    }
+    withExtendedLifetime(analyzer) {}
+}
+
+@MainActor func runVoiceHelperIfNeeded() {
+    let args = CommandLine.arguments
+    guard args.count == 3, args[1] == "--dictate" else { return }
+    DispatchQueue.global().async {
+        // The parent owns the only writer. Losing that end immediately ends capture.
+        _ = FileHandle.standardInput.availableData
+        exit(0)
+    }
+    Task {
+        do { try await streamSpeech(args[2]) }
+        catch { publish(.error(error.localizedDescription)) }
+        exit(1)
+    }
+    dispatchMain()
+}
