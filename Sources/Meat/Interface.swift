@@ -21,7 +21,7 @@ struct Pad: NSViewRepresentable {
     }
     func updateNSView(_ control: NSButton, context: Context) {
         context.coordinator.invoke = tap
-        control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
+        control.image = symbol.isEmpty ? nil : NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
             .withSymbolConfiguration(.init(pointSize: 16, weight: .semibold))
         control.contentTintColor = tinted ? .white : .labelColor
         control.toolTip = name
@@ -34,8 +34,8 @@ struct Strip: View {
     @FocusState private var typing: Bool
     let resize: (CGSize) -> Void
     private var hasText: Bool { !flow.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var message: String {
-        !flow.heard.isEmpty ? flow.heard : flow.busy ? flow.phase : flow.response
+    private var showsFeedback: Bool {
+        !flow.small && (flow.busy || !flow.heard.isEmpty || !flow.response.isEmpty)
     }
     private func submit() {
         typing = false
@@ -45,9 +45,9 @@ struct Strip: View {
     var body: some View {
         VStack(spacing: 8) {
             BoardView(board:flow.board,compact:flow.small)
-            if !message.isEmpty && !flow.small {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack {
+            if showsFeedback {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
                         if flow.busy { ProgressView().controlSize(.small) }
                         else { Image(systemName: "waveform.circle.fill").foregroundStyle(.blue) }
                         Text(flow.feedbackTitle)
@@ -60,7 +60,7 @@ struct Strip: View {
                         if !flow.busy { Pad(symbol: "xmark", name: "Dismiss") {
                                 flow.response = ""
                                 flow.mac.clearHighlight()
-                        }.frame(width: 18,height: 18) }
+                        }.frame(width: 16,height: 16) }
                     }
                     if !flow.heard.isEmpty || !flow.response.isEmpty {
                         Text(flow.heard.isEmpty ? flow.response : flow.heard)
@@ -74,7 +74,6 @@ struct Strip: View {
                 if flow.small {
                     Pad(symbol: "chevron.up", name: "Expand") {
                         flow.small = false
-                        typing = true
                     }.frame(width: 36,height: 38)
                 } else {
                     Menu {
@@ -97,12 +96,18 @@ struct Strip: View {
                     Pad(symbol: "arrow.up", name: "Send", tinted: true, tap: submit)
                         .frame(width: 38,height: 38).background(Color.blue, in: Circle())
                 } else {
-                    Pad(symbol: flow.listening ? "waveform" : "mic.fill",
-                        name: flow.listening ? "Stop listening" : "Start listening", tinted: flow.listening) {
-                        typing = false
-                        flow.toggleMic()
-                    }.frame(width: 38,height: 38)
-                     .background(flow.listening ? Color.blue : Color.secondary.opacity(0.14), in: Circle())
+                    ZStack {
+                        Circle().fill(flow.listening ? Color.blue : Color.primary.opacity(0.09))
+                        Image(systemName: flow.listening ? "waveform" : "mic.fill")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(flow.listening ? Color.white : Color.primary)
+                            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: flow.listening)
+                            .accessibilityHidden(true)
+                        Pad(symbol: "", name: flow.listening ? "Turn off microphone" : "Start listening") {
+                            typing = false
+                            flow.toggleMic()
+                        }
+                    }.frame(width: 38, height: 38)
                 }
                 if flow.busy {
                     Pad(symbol: "stop.fill", name: "Stop") { flow.stop() }
@@ -110,16 +115,18 @@ struct Strip: View {
                         .background(Color.primary.opacity(0.09), in: Circle())
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.leading, flow.small ? 8 : 13).padding(.trailing, 10)
             .frame(width: flow.small ? (flow.busy ? 148 : 104) : 458, height: 59)
             .glassEffect(.regular.tint(flow.busy || flow.listening ? Color.blue.opacity(0.18) : .clear), in: .capsule)
         }.padding(3).fixedSize()
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: resize)
+        .onReceive(NotificationCenter.default.publisher(for: .releaseInput)) { _ in typing = false }
         .onReceive(NotificationCenter.default.publisher(for: .activateInput)) { _ in typing = true }
     }
 }
 
 extension Notification.Name {
+    static let releaseInput = Notification.Name("meatproxy.releaseInput")
     static let activateInput = Notification.Name("meatproxy.input")
 }
 
@@ -232,7 +239,10 @@ struct Console: View {
             .disabled(flow.checking)
             .controlSize(.large).buttonStyle(.borderedProminent).tint(.blue)
         }.padding(26).frame(width: 480,height: 635)
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            flow.refresh()
+        }
+        .onReceive(Timer.publish(every: 0.8, on: .main, in: .common).autoconnect()) { _ in
             if NSApp.windows.contains(where: { $0.title == "meatproxy" && $0.isVisible }) { flow.refresh() }
         }
     }

@@ -163,8 +163,12 @@ struct EscapePair {
     }
 
     func refresh() {
-        canSee = CGPreflightScreenCaptureAccess()
-        canAct = AXIsProcessTrusted()
+        updateAccess(screen: CGPreflightScreenCaptureAccess(), control: AXIsProcessTrusted())
+    }
+
+    func updateAccess(screen: Bool, control: Bool) {
+        if screen != canSee { canSee = screen }
+        if control != canAct { canAct = control }
     }
 
     func request(_ screen: Bool) {

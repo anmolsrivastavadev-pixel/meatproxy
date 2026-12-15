@@ -73,6 +73,7 @@ final class PalettePanel: NSPanel {
             guard let self else { return }
             if !working { palette.ignoresMouseEvents = false }
             if working {
+                NotificationCenter.default.post(name: .releaseInput, object: nil)
                 palette.makeFirstResponder(nil)
                 palette.resignKey()
                 flow.mac.restoreFocus()
