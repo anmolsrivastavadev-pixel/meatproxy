@@ -6,8 +6,8 @@
 <key>CFBundleDisplayName</key><string>meatproxy</string>
 <key>CFBundleExecutable</key><string>meatproxy</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
-<key>CFBundleVersion</key><string>30</string>
-<key>CFBundleShortVersionString</key><string>0.3.13</string>
+<key>CFBundleVersion</key><string>31</string>
+<key>CFBundleShortVersionString</key><string>0.3.14</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSMicrophoneUsageDescription</key><string>Listen for commands while voice input is on.</string>

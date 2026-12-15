@@ -43,7 +43,7 @@ mkdir ~/Applications/meatproxy &&
 | Dictation | Install English (US) or Italian in System Settings → Keyboard → Dictation. Pick the same language in Preferences and allow microphone access when you press the mic. |
 | Find onscreen text | Add the current app under Privacy & Security → Screen & System Audio Recording, in the screen recording list above the audio-only list. |
 | Click, scroll and type | Enable the current app under Privacy & Security → Accessibility. |
-| Visual tasks | Install a recent [Codex CLI](https://developers.openai.com/codex/cli/) with app-server support, sign in with ChatGPT and choose **Preferences → More options → Refresh**. You need an account with an image-capable model and both screen and accessibility permissions. |
+| Visual tasks | Install a recent [Codex CLI](https://developers.openai.com/codex/cli/) with app-server support, sign in with ChatGPT and choose **Preferences → More options → Refresh**. You need an account with an image-capable model. Submitted visual requests can send screenshots to Codex with Screen Recording alone. Clicking, typing and scrolling require Accessibility. |
 
 The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `~/.local/bin` for Codex. Settings shows the detected shortcut. If Control–Space is taken, try Control–Option–Space or the waveform icon in the menu bar. Use **Show in Finder** to distinguish builds when updating permissions. Remove stale entries, add the current app and restart.
 

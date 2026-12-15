@@ -98,6 +98,17 @@ extension MacDesktop: OperatorScreen {}
 @MainActor
 final class OperatorClient {
   private let server = StdioBridge()
+  var connectionLost: () -> Void = {}
+
+  init() {
+    server.onFailure = { [weak self] in
+      guard let self else { return }
+      self.reset()
+      self.visualModels = []
+      self.connectionLost()
+    }
+  }
+
   private var thread: String?
   private var options = [String]()
   private var opening: Task<String, Error>?
@@ -112,7 +123,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.13"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.3.14"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -396,6 +407,7 @@ final class OperatorClient {
 /// Newline-delimited app-server RPC. Only keep replies to outstanding requests.
 @MainActor
 private final class StdioBridge {
+  var onFailure: () -> Void = {}
   private var child: Process?
   private var stdin: FileHandle?
   private let writer = DispatchQueue(label: "meatproxy.operator.input")
@@ -458,7 +470,16 @@ private final class StdioBridge {
           }
         }
       }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.child === process else { return }
+        self.lostTransport()
+      }
     }
+  }
+
+  private func lostTransport() {
+    stop()
+    onFailure()
   }
 
   func stop() {
@@ -484,7 +505,7 @@ private final class StdioBridge {
       catch {
         DispatchQueue.main.async { [weak self] in
           guard let self, self.stdin === stdin else { return }
-          self.stop()
+          self.lostTransport()
         }
       }
     }

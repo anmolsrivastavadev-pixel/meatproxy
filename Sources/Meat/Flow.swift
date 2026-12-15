@@ -102,6 +102,17 @@ struct EscapePair {
     init(screen: OperatorScreen? = nil, dictation: Dictation? = nil) {
         voice = dictation ?? Dictation()
         visualScreen = screen ?? mac
+        client.connectionLost = { [weak self] in
+            guard let self else { return }
+            self.signIn?.cancel()
+            self.signedIn = false
+            self.models = []
+            self.stop()
+            self.silence()
+            self.response = ""
+            self.accountInfo = "Connection lost. Try again."
+            self.showSetup()
+        }
         voice.failure = { [weak self] error in
             self?.silence()
             self?.response = error
@@ -174,6 +185,8 @@ struct EscapePair {
     }
 
     func request(_ screen: Bool) {
+        refresh()
+        guard !(screen ? canSee : canAct) else { return }
         let item = screen ? "ScreenCapture" : "Accessibility"
         if screen { _ = CGRequestScreenCaptureAccess() }
         else { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt":true] as CFDictionary) }
@@ -199,12 +212,15 @@ struct EscapePair {
             defer { checking = false }
             do {
                 if login { try await client.login() }
-                signedIn = try await client.connect()
+                let connected = try await client.connect()
+                try Task.checkCancellation()
+                signedIn = connected
                 models = client.visualModels
                 VisualModel.reconcileSpeed(models, preferences: .standard)
                 prepareSession()
                 accountInfo = signedIn ? "Connected through Codex" : "Sign in for visual tasks"
             } catch {
+                guard !Task.isCancelled else { return }
                 models = []
                 signedIn = false
                 accountInfo = error.localizedDescription
@@ -374,8 +390,8 @@ struct EscapePair {
                     try Task.checkCancellation()
                     refresh()
                 }
-                guard ready else {
-                    response = "Open Settings to connect Codex and allow screen and control access."
+                guard canSee else {
+                    response = "Allow Screen Recording for meatproxy."
                     return
                 }
                 let request = opened.map { "Already opened \($0). Inspect the result and continue without repeating the launch.\nRemaining request: \(remaining)" } ?? remaining

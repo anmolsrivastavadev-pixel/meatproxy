@@ -402,6 +402,21 @@ enum QuickCommand: Equatable {
         }
     }
 
+    nonisolated static func typingPackets(_ text: String) throws -> [[UInt16]] {
+        // Plan the entire request before posting anything, so an invalid final
+        // grapheme cannot leave a partially typed command in another app.
+        var packets = [[UInt16]]()
+        for character in text {
+            let encoded = character.utf16
+            guard encoded.count <= 20 else { throw DesktopError("Character too long.") }
+            if packets.isEmpty || packets[packets.count - 1].count + encoded.count > 20 {
+                packets.append([])
+            }
+            packets[packets.count - 1].append(contentsOf: encoded)
+        }
+        return packets
+    }
+
     private func validate(_ frame: Snapshot) throws {
         try Task.checkCancellation()
         guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
@@ -434,15 +449,14 @@ enum QuickCommand: Equatable {
             try press(step)
         case "type":
             guard let text = step.text, text.utf16.count <= 4000 else { throw DesktopError("Text too long or missing.") }
-            for scalar in text.unicodeScalars {
+            for (index, units) in try Self.typingPackets(text).enumerated() {
+                if index != 0 { try await Task.sleep(for: .milliseconds(7)) }
                 try validate(frame)
-                let units = Array(String(scalar).utf16)
                 for down in [true, false] {
                     let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
                     event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
                     send(event)
                 }
-                try await Task.sleep(for: .milliseconds(3))
             }
         case "move", "click", "rightClick", "doubleClick", "drag":
             let start = try frame.point(step.x, step.y)
