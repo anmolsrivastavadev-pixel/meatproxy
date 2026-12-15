@@ -162,12 +162,22 @@ struct Console: View {
                     Toggle("Plan visual tasks during speech pauses", isOn: $planning)
                     Text("Sends partial requests and screenshots to Codex. Actions wait for the final phrase.").font(.caption)
                     Toggle("Move the pointer slowly", isOn: $slow)
-                    TextField("Codex model", text: $model, prompt: Text("Account default"))
-                    Picker("Speed", selection: $speed) {
-                        Text("Default").tag("default")
-                        Text("Fast").tag("fast")
-                        Text("Ultrafast").tag("ultrafast")
+                    Picker("Visual model", selection: $model) {
+                        Text("Automatic").tag("")
+                        ForEach(flow.models, id: \.id) { item in Text(item.id).tag(item.id) }
+                        if !model.isEmpty && !flow.models.contains(where: { $0.id == model }) {
+                            Text(model + " (unavailable)").tag(model)
+                        }
                     }
+                    let chosen = VisualModel.select(flow.models, preferred: model)
+                    Picker("Model speed", selection: Binding(
+                        get: { chosen?.tier(speed) ?? "default" },
+                        set: { speed = $0 }
+                    )) {
+                        Text("Standard").tag("default")
+                        if chosen?.speeds.contains("priority") == true { Text("Fast").tag("priority") }
+                        if chosen?.speeds.contains("ultrafast") == true { Text("Ultrafast").tag("ultrafast") }
+                    }.pickerStyle(.segmented)
                     Text("Priority modes require account support and may cost more.").font(.caption)
                     Text("Instructions for visual tasks").bold()
                     TextEditor(text: $notes).frame(height: 72).border(.quaternary)

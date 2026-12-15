@@ -61,7 +61,7 @@ The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `
 
 YouTube playback shortcuts use Accessibility in supported browsers and may fall back to visual control if the page does not expose its controls. macOS may ask for screen capture consent even after the initial setup. Only approve it for a build you trust.
 
-Use the chevron at the left of the bar for compact mode, preferences and session controls. During a task, press the square Stop button to cancel and keep dictation active, including in compact mode. Press the mic again to stop listening. Dictation can open an app or tab, or scroll, before you finish a compound command. Enable **Wait before opening apps, tabs or scrolling** to delay it. The timer measures time to the first action or reply. Preferences also lets you set an optional model ID, visual instructions, pointer speed and priority modes. Priority depends on account support and can use more quota. Ultrafast also requests low reasoning effort.
+Use the chevron at the left of the bar for compact mode, preferences and session controls. During a task, press the square Stop button to cancel and keep dictation active, including in compact mode. Press the mic again to stop listening. Dictation can open an app or tab, or scroll, before you finish a compound command. Enable **Wait before opening apps, tabs or scrolling** to delay it. The timer measures time to the first action or reply. Preferences lists image-capable models and the speeds offered for each model. Automatic prefers gpt-6.2-sol when available. Fast and Ultrafast can use more quota. A saved speed that becomes unavailable falls back to Standard.
 
 ## Control and privacy
 

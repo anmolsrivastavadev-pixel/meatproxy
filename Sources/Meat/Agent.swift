@@ -102,6 +102,7 @@ final class OperatorClient {
   private var options = [String]()
   private var generation = 0
   private var activeTurn: String?
+  private(set) var visualModels: [VisualModel] = []
 
   func connect() async throws -> Bool {
     if !server.running {
@@ -109,7 +110,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.5"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.6"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -117,7 +118,21 @@ final class OperatorClient {
       }
     }
     let reply = try await server.call("account/read", ["refreshToken": false])
-    return (reply["account"] as? Packet)?["type"] as? String == "chatgpt"
+    visualModels = []
+    guard (reply["account"] as? Packet)?["type"] as? String == "chatgpt" else { return false }
+    var request: Packet = [:]
+    var cursors = Set<String>()
+    var available = [VisualModel]()
+    repeat {
+      let page = try await server.call("model/list", request)
+      available += (page["data"] as? [Packet] ?? []).compactMap(VisualModel.init)
+      guard let cursor = page["nextCursor"] as? String, !cursor.isEmpty,
+            cursors.insert(cursor).inserted else { break }
+      request["cursor"] = cursor
+    } while true
+    guard !available.isEmpty else { throw BridgeError("No image-capable model is available for this account.") }
+    visualModels = available
+    return true
   }
 
   func login() async throws {
@@ -185,7 +200,10 @@ final class OperatorClient {
       guard try await connect() else { throw BridgeError("Sign in with ChatGPT first.") }
     }
     try check(epoch)
-    let next = [instructions, model, speed]
+    guard let selected = VisualModel.select(visualModels, preferred: model) else {
+      throw BridgeError("Choose an available visual model in Preferences.")
+    }
+    let next = [instructions, selected.id]
     if thread == nil || next != options {
       if let thread { server.discard("thread/unsubscribe", ["threadId": thread]) }
       thread = nil
@@ -193,8 +211,7 @@ final class OperatorClient {
         "sandbox": "read-only", "approvalPolicy": "never", "ephemeral": true,
         "modelProvider": "openai", "developerInstructions": Self.rules,
       ]
-      if !model.isEmpty { params["model"] = model }
-      if ["fast", "ultrafast"].contains(speed) { params["serviceTier"] = "priority" }
+      params["model"] = selected.id
       let result = try await server.call("thread/start", params)
       try check(epoch)
       thread = (result["thread"] as? Packet)?["id"] as? String
@@ -212,7 +229,8 @@ final class OperatorClient {
           ["type": "image", "url": "data:image/jpeg;base64," + frame.jpeg.base64EncodedString()],
         ]
         var params: Packet = ["threadId": id, "input": input, "outputSchema": DesktopPlan.schema]
-        if speed == "ultrafast" { params["effort"] = "low" }
+        params["serviceTierForTurn"] = selected.tier(speed)
+        params["effort"] = "low"
         let reply = try await self.server.call("turn/start", params)
         guard let turn = (reply["turn"] as? Packet)?["id"] as? String else {
           throw BridgeError("Missing turn ID.")

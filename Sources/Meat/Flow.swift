@@ -71,6 +71,7 @@ struct EscapePair {
     private var ticket = UUID()
     private var openingTimeout: Task<Void, Never>?
     private var gate = EscapePair()
+    @Published var models = [VisualModel]()
     @Published var signedIn = false
     @Published var checking = false
     @Published var accountInfo = ""
@@ -168,8 +169,10 @@ struct EscapePair {
             do {
                 if login { try await client.login() }
                 signedIn = try await client.connect()
+                models = client.visualModels
                 accountInfo = signedIn ? "Connected through Codex" : "Sign in for visual tasks"
             } catch {
+                models = []
                 signedIn = false
                 accountInfo = error.localizedDescription
             }
