@@ -56,6 +56,7 @@ struct Strip: View {
                         if flow.busy && flow.elapsed.isEmpty { Text(flow.began, style: .timer).monospacedDigit().fixedSize() }
                         else if flow.heard.isEmpty {
                             Text(flow.elapsed).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .help("Time to first action or reply")
                             if !flow.busy { Pad(symbol: "xmark", name: "Dismiss") {
                                 flow.response = ""
                                 flow.mac.clearHighlight()
@@ -98,12 +99,20 @@ struct Strip: View {
                 } else {
                     Pad(symbol: flow.listening ? "waveform" : "mic.fill",
                         name: flow.listening ? "Stop listening" : "Start listening", tinted: flow.listening) {
+                        typing = false
                         flow.toggleMic()
                     }.frame(width: 38,height: 38)
                      .background(flow.listening ? Color.blue : Color.secondary.opacity(0.14), in: Circle())
                 }
-            }.padding(10).frame(width: flow.small ? 106 : 482)
-                .glassEffect(.regular, in: .capsule)
+                if flow.busy {
+                    Pad(symbol: "stop.fill", name: "Stop") { flow.stop() }
+                        .frame(width: 38, height: 38)
+                        .background(Color.primary.opacity(0.09), in: Circle())
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(width: flow.small ? (flow.busy ? 148 : 104) : 458, height: 59)
+            .glassEffect(.regular.tint(flow.busy || flow.listening ? Color.blue.opacity(0.18) : .clear), in: .capsule)
         }.padding(3).fixedSize()
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: resize)
         .onReceive(NotificationCenter.default.publisher(for: .activateInput)) { _ in typing = true }
