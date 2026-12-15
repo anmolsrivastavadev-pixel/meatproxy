@@ -230,32 +230,15 @@ enum QuickCommand: Equatable {
         alreadyOpened = nil
         try Task.checkCancellation()
         if let shortcut = Shortcut.parse(prompt) {
+            _ = try activeApp()
+            guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
             switch shortcut {
-            case .youtubeSearch(let query):
-                guard let url = Shortcut.searchURL(query), workspace.open(url) else {
-                    throw DesktopError("Could not open YouTube.")
-                }
-                return "Searched YouTube for " + query
-            case .arrow, .tab:
-                _ = try activeApp()
-                guard AXIsProcessTrusted() else { throw DesktopError("Allow Accessibility for meatproxy.") }
-                if case .arrow(let direction) = shortcut {
-                    try press(DesktopStep(op: "key", key: direction))
-                    return "Pressed " + direction
-                }
+            case .arrow(let direction):
+                try press(DesktopStep(op: "key", key: direction))
+                return "Pressed " + direction
+            case .tab:
                 try press(DesktopStep(op: "key", key: "t", modifiers: ["cmd"]))
                 return "New tab"
-            case .youtubeVideo, .playback:
-                let openFirst = prompt.lowercased().hasPrefix("open youtube and ")
-                if openFirst {
-                    if early?.lowercased() != "youtube" { try await openApp("YouTube") }
-                    try await Task.sleep(for: .milliseconds(750))
-                }
-                for attempt in 0..<(openFirst ? 3 : 1) {
-                    if attempt > 0 { try await Task.sleep(for: .milliseconds(500)) }
-                    if let result = try await VideoControls.run(shortcut, app: activeApp()) { return result }
-                }
-                return nil
             }
         }
         switch QuickCommand.parse(prompt) {

@@ -43,3 +43,20 @@ extension BrowserRoutingTests {
         }
     }
 }
+
+extension BrowserRoutingTests {
+    func testVideoRequestsUseVisualPlannerAfterEarlyLaunch() {
+        XCTAssertEqual(QuickCommand.parse("Open YouTube"), .open("YouTube"))
+        for request in ["Play the first video", "Pause the video", "Search YouTube for piano lessons",
+                        "Play the third video", "Cerca su YouTube musica", "Riprendi il video"] {
+            XCTAssertNil(Shortcut.parse(request), request)
+            XCTAssertNil(QuickCommand.parse(request), request)
+        }
+        for tail in ["play the first video", "search for jazz"] {
+            let words = "Open YouTube and " + tail
+            let lead = NavigationLead.split(words)?.0
+            XCTAssertEqual(lead, .app("YouTube"))
+            XCTAssertEqual(lead?.remaining(words), tail)
+        }
+    }
+}

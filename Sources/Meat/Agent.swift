@@ -110,7 +110,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.9"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.10"]])
         try server.send(["method": "initialized"])
       } catch {
         close()

@@ -52,16 +52,17 @@ The app searches the ChatGPT and Codex bundles, Homebrew, `/usr/local/bin` and `
 | Open Notes | Launches an installed app locally. |
 | Open Safari and search Google for the Northern Lights | Sends your query to Google in Safari. |
 | New tab | Sends Command–T to the focused app. Arrow commands like “right arrow” also work locally. |
-| Search YouTube for piano lessons | Opens a YouTube search URL directly. |
-| Play the first video | Tries to open the first distinct YouTube watch link in the browser accessibility tree. The order may differ from the visual grid. Browser autoplay policies still apply. |
-| Pause the video | Looks for YouTube’s player control using Accessibility. “Play the video” resumes playback. |
+| Open YouTube | Opens the website directly. |
+| Search YouTube for piano lessons | Codex navigates the browser using screenshots. |
+| Play the first video | Codex looks for the first visible result. Browser autoplay policies still apply. |
+| Pause the video | Codex uses the visible player controls. |
 | Scroll down | Scrolls under the pointer. |
 | Highlight Save | Looks for one matching label with Apple Vision and draws a ring around it. |
 | Click on Save | Attempts an exact local match. Use a disposable document. |
 | Apri Calcolatrice | Opens Calculator using an Italian command. |
 | Find the font size selector and tell me which size is selected | Sends a screenshot to Codex if no local shortcut applies. |
 
-YouTube playback shortcuts use Accessibility in supported browsers and may fall back to visual control if the page does not expose its controls. macOS may ask for screen capture consent even after the initial setup. Only approve it for a build you trust.
+Video search and playback use visual control, which sends screenshots to Codex and uses quota. macOS may ask for screen capture consent even after the initial setup. Only approve it for a build you trust.
 
 Use the chevron at the left of the bar for compact mode, preferences and session controls. During a task, press the square Stop button to cancel and keep dictation active, including in compact mode. Press the mic again to stop listening. Dictation can open an app or tab, or scroll, before you finish a compound command. Enable **Wait before opening apps, tabs or scrolling** to delay it. The timer measures time to the first action or reply. Preferences lists image-capable models and the speeds offered for each model. Automatic prefers gpt-6.2-sol when available. Fast and Ultrafast can use more quota. A saved speed that becomes unavailable falls back to Standard.
 

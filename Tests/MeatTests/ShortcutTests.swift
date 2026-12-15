@@ -7,22 +7,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Shortcut.parse("freccia sinistra"), .arrow("left"))
         XCTAssertEqual(QuickCommand.parse("Go to Google Drive"), .open("Google Drive"))
         XCTAssertEqual(QuickCommand.parse("Scorri in alto"), .scroll(560))
-        XCTAssertEqual(Shortcut.parse("Pause the video!"), .playback(false))
-        XCTAssertEqual(Shortcut.parse("Play the first video on YouTube"), .youtubeVideo(0))
-        XCTAssertEqual(Shortcut.parse("Open YouTube and play the first video"), .youtubeVideo(0))
-        XCTAssertEqual(Shortcut.parse("play the third video"), .youtubeVideo(2))
         XCTAssertNil(Shortcut.parse("Play the first video and comment"))
-    }
-
-    func testYouTubeURLHandling() throws {
-        let query = "C++ & You #1?"
-        XCTAssertEqual(Shortcut.parse("Open YouTube and search for " + query), .youtubeSearch(query))
-        let url = try XCTUnwrap(Shortcut.searchURL(query))
-        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,query)
-        XCTAssertEqual(Shortcut.watchID(URL(string:"https://www.youtube.com/watch?v=a-bcD_12345&t=23")!), "a-bcD_12345")
-        for path in ["https://youtube.com.example.org/watch?v=a-bcD_12345", "https://youtube.com/redirect?v=a-bcD_12345","https://youtube.com/watch?v=bad"] {
-            XCTAssertNil(Shortcut.watchID(URL(string: path)!))
-        }
     }
 
     @MainActor func testSpeechCorrection() {

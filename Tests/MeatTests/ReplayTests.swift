@@ -15,6 +15,7 @@ final class ReplayTests: XCTestCase {
         try await analyzer.prepareToAnalyze(in: source.processingFormat)
         try await analyzer.start(inputSequence: input)
         var window = PhraseWindow()
+        var activity = SpeechActivity()
         var launches = [String]()
         var commands = [String]()
         let begin = ProcessInfo.processInfo.systemUptime
@@ -23,23 +24,26 @@ final class ReplayTests: XCTestCase {
                 let time = ProcessInfo.processInfo.systemUptime - begin
                 window.accept(String(result.text.characters), start: result.range.start.seconds,
                               end: result.range.end.seconds, final: result.isFinal, now: time)
-                if case .app(let app) = window.firstNavigation() {
-                    launches.append(app.lowercased())
-                    print("Early launch", time, app)
-                    XCTAssertLessThan(time, 2)
-                }
+
             }
         }
         defer { reader.cancel() }
         while source.framePosition < source.length {
-            let chunk = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: 800))
+            let chunk = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: 320))
             try source.read(into: chunk)
             let values = UnsafeBufferPointer(start: chunk.int16ChannelData![0], count: Int(chunk.frameLength))
             let energy = values.reduce(0.0) { $0 + pow(Double($1) / 32768, 2) }
             let time = Double(source.framePosition) / source.processingFormat.sampleRate
-            if energy > 0.0001 * Double(values.count) { window.heard(at: time) }
+            if activity.detect(power: energy / Double(values.count),
+                               duration: Double(values.count) / source.processingFormat.sampleRate,
+                               transcribing: !window.text.isEmpty) { window.heard(at: time) }
             sender.yield(AnalyzerInput(buffer: chunk))
             try await Task.sleep(for: .seconds(max(0, begin + time - ProcessInfo.processInfo.systemUptime)))
+            if case .app(let app) = window.stableNavigation(at: time) {
+                launches.append(app.lowercased())
+                print("Early launch", time, app)
+                XCTAssertLessThan(time, 2)
+            }
             if let command = window.take(at: time) {
                 print("Dispatched", time, command)
                 commands.append(command.lowercased())

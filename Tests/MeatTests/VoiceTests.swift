@@ -53,3 +53,42 @@ final class VoiceTests: XCTestCase {
         voice.stop()
     }
 }
+
+extension VoiceTests {
+    func testPlanningDuringShortPause() {
+        for text in ["show me the font size", "quanto spazio libero rimane"] {
+            var window = PhraseWindow()
+            window.accept(text, start: 0, end: 1, final: false, now: 1)
+            window.heard(at: 1.08)
+            XCTAssertNil(window.planningCandidate(at: 1.20))
+            XCTAssertEqual(window.planningCandidate(at: 1.22), text)
+        }
+    }
+}
+
+extension VoiceTests {
+    func testSpeechActivityReference() {
+        let cases: [([Double], [Int])] = [
+            ([-50,-50,-50,-50], [2,3]), ([-20,-80,-80,-80], []),
+            ([-15,-15,-15,-45,-45,-45], [2]), ([-75,-75,-75,-75], []),
+            ([-30,-30,-30,-80,-30,-30,-30], [2,6])
+        ]
+        for (levels, expected) in cases {
+            var activity = SpeechActivity()
+            let heard = levels.indices.filter {
+                activity.detect(power: pow(10, levels[$0] / 10), duration: 0.01, transcribing: false)
+            }
+            XCTAssertEqual(heard, expected)
+        }
+    }
+
+    func testRevisedLaunchBeforeStable() {
+        var window = PhraseWindow()
+        window.accept("Open Safari and", start: 0, end: 1, final: false, now: 1)
+        XCTAssertNil(window.stableNavigation(at: 1.074))
+        window.accept("Open Notes and", start: 0, end: 1.06, final: false, now: 1.075)
+        XCTAssertNil(window.stableNavigation(at: 1.1))
+        XCTAssertEqual(window.stableNavigation(at: 1.16), .app("Notes"))
+        XCTAssertNil(window.stableNavigation(at: 1.3))
+    }
+}

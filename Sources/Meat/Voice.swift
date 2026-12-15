@@ -42,7 +42,6 @@ enum NavigationLead: Equatable {
               command.caseInsensitiveCompare(lead.command) == .orderedSame else { return text }
         if case .app = self {
             if case .search = QuickCommand.parse(text) { return text }
-            if Shortcut.parse(text) != nil { return text }
         }
         return tail
     }
@@ -64,10 +63,10 @@ struct PhraseWindow {
     private var planned = false
 
     mutating func planningCandidate(at now: Double) -> String? {
-        guard !planned, !launched, !awaitingContinuation, now - sound >= 0.28, now - changed >= 0.18,
+        guard !planned, !launched, !awaitingContinuation, now - sound > 0.13, now - changed > 0.18,
               tokens.count >= 4, let verb = tokens.first?.lowercased(),
               ["what","where","which","how","find","show","select","arrange","sort","format","move","resize","draw","ridimensiona","disegna","formatta",
-               "come","quale","dove","trova","mostra","seleziona","ordina","sposta"].contains(verb),
+               "mostrami","sistema","indica","dov’è","qual","quanto","cosa","come","quale","dove","trova","mostra","seleziona","ordina","sposta"].contains(verb),
               QuickCommand.parse(text) == nil, Shortcut.parse(text) == nil else { return nil }
         var check = self
         guard check.take(at: now + 1) == text else { return nil }
@@ -105,6 +104,11 @@ struct PhraseWindow {
             .filter { !$0.isEmpty }
     }
 
+    mutating func stableNavigation(at time: Double) -> NavigationLead? {
+        guard time - changed >= 0.075 else { return nil }
+        return firstNavigation()
+    }
+
     mutating func firstNavigation() -> NavigationLead? {
         guard !launched, let (lead, _) = NavigationLead.split(text) else { return nil }
         launched = true
@@ -134,7 +138,6 @@ struct PhraseWindow {
         let pause: Double
         if words == ["search", "google"] { pause = 0.65 }
         else if scrolling { pause = 0.36 }
-        else if case .youtubeSearch = shortcut { pause = 0.76 }
         else if case .tab = shortcut { pause = 0.36 }
         else if case .arrow = shortcut { pause = 0.36 }
         else if case .open(let name) = command {
@@ -161,8 +164,27 @@ struct PhraseWindow {
     }
 }
 
+// Work in mean-square power. Follow the room level slowly during speech,
+// reject short impulses, and let recent loud syllables mask quieter echoes.
+struct SpeechActivity {
+    private var ambient = -63.0
+    private var recent = -85.0
+    private var onset = 0.0
+
+    mutating func detect(power: Double, duration: Double, transcribing: Bool) -> Bool {
+        guard duration > 0, power.isFinite else { return false }
+        let level = 10 * log10(max(power, 1e-10))
+        recent = max(recent - 4 * duration, level)
+        let exceedsNoise = level > ambient + 9 && level > recent - 24 && level > -56
+        let weight = level < ambient ? 0.08 : (transcribing ? 0.002 : 0.023)
+        ambient = ambient * (1 - weight) + weight * max(-85, level)
+        onset = exceedsNoise || level > -24 ? onset + duration : 0
+        return onset >= 0.027
+    }
+}
+
 private enum Wire: Codable {
-    case online, level, error(String)
+    case online, level(Double, Double), error(String)
     case words(String, Double, Double, Bool)
 }
 
@@ -179,6 +201,7 @@ private enum Wire: Codable {
     private var clock: Task<Void, Never>?
     private var reader: Task<Void, Never>?
     private var window = PhraseWindow()
+    private var activity = SpeechActivity()
     private var epoch = UUID()
     private var online = false
     private var ignoring = false
@@ -221,13 +244,14 @@ private enum Wire: Codable {
         let began = ProcessInfo.processInfo.systemUptime
         clock = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: .milliseconds(20))
                 guard let self, self.epoch == ticket else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 if !self.online && now - began > 15 {
                     self.fail("No microphone input. Check the selected microphone and dictation language.")
                     return
                 }
+                if !self.ignoring, let lead = self.window.stableNavigation(at: now) { self.early(lead) }
                 let waiting = self.window.awaitingContinuation
                 let result = self.window.take(at: now)
                 if !waiting && self.window.awaitingContinuation && !self.ignoring { self.partial("Still listening…") }
@@ -249,14 +273,16 @@ private enum Wire: Codable {
         let now = ProcessInfo.processInfo.systemUptime
         switch event {
         case .online: online = true
-        case .level: window.heard(at: now)
+        case .level(let power, let duration):
+            if activity.detect(power: power, duration: duration, transcribing: !window.text.isEmpty) {
+                window.heard(at: now)
+            }
         case .error(let reason): fail(reason)
         case .words(let value, let begin, let end, let final):
             window.accept(value, start: begin, end: end, final: final, now: now)
             if window.text.isEmpty { ignoring = false }
             if !ignoring {
                 partial(window.text)
-                if let name = window.firstNavigation() { early(name) }
             }
         }
     }
@@ -282,6 +308,7 @@ private enum Wire: Codable {
         online = false
         ignoring = false
         window = PhraseWindow()
+        activity = SpeechActivity()
     }
 
     deinit { try? lifeline?.fileHandleForWriting.close() }
@@ -340,8 +367,8 @@ private func streamSpeech(_ language: String) async throws {
         if let samples = buffer.floatChannelData?[0] {
             let count = Int(buffer.frameLength)
             var power: Float = 0
-            for i in 0..<count { power += samples[i] * samples[i] }
-            if power > Float(count) * 0.0001 { publish(.level) }
+            for i in 0..<count { let x = samples[i * buffer.stride]; power += x * x }
+            publish(.level(Double(power) / Double(count), Double(count) / input.sampleRate))
         }
         feed.yield(AnalyzerInput(buffer: converted))
     }
