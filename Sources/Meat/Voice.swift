@@ -49,6 +49,7 @@ enum NavigationLead: Equatable {
 
 // A final recognizer segment may be only one clause of a command.
 struct PhraseWindow {
+    private var pendingPrefix: String?
     private var committed = ""
     private var interim = ""
     // A volatile DictationTranscriber result may span several pauses. Preserve
@@ -89,6 +90,13 @@ struct PhraseWindow {
         segmentWords = pieces.count
         interim = pieces.dropFirst(consumedWords).joined(separator: " ")
         if final {
+            if let prefix = pendingPrefix, text.hasPrefix(prefix) {
+                let continuation = String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                if Flow.isStop(continuation) {
+                    committed = ""
+                    interim = continuation
+                }
+            }
             committed = text
             interim = ""
             finalizedThrough = end
@@ -126,6 +134,23 @@ struct PhraseWindow {
         "anzi", "non", "vorrei", "voglio", "devo", "puoi", "fai", "sul", "sulla", "della"
     ]
 
+    // Never consume a provisional hypothesis. Recheck silence and completeness
+    // when the recognizer supplies its definitive text, including corrections.
+    var hasInterim: Bool { !interim.isEmpty }
+
+    var partialText: String {
+        guard let pendingPrefix, text.hasPrefix(pendingPrefix) else { return text }
+        let tail = text.dropFirst(pendingPrefix.count).trimmingCharacters(in: .whitespaces)
+        return Flow.isStop(tail) ? tail : text
+    }
+
+    mutating func poll(at now: Double, finalize: () -> Void) -> String? {
+        if !hasInterim { return take(at: now) }
+        var candidate = self
+        if candidate.take(at: now) != nil || candidate.awaitingContinuation { finalize() }
+        return nil
+    }
+
     mutating func take(at now: Double) -> String? {
         guard !text.isEmpty else { return nil }
         let words = tokens.map { $0.lowercased() }
@@ -149,11 +174,13 @@ struct PhraseWindow {
         let stable = now - changed
         if unfinished {
             awaitingContinuation = quiet >= 1.65 && stable >= 0.15
+            if awaitingContinuation { pendingPrefix = text }
             guard awaitingContinuation, quiet >= 7.65, stable >= 6.15 else { return nil }
         } else {
             guard stable >= 0.15, quiet >= pause else { return nil }
         }
         let result = unfinished ? "" : text
+        pendingPrefix = nil
         consumedWords = max(consumedWords, segmentWords)
         committed = ""
         interim = ""
@@ -203,6 +230,7 @@ private enum Wire: Codable {
     private var window = PhraseWindow()
     private var activity = SpeechActivity()
     private var epoch = UUID()
+    private var requestedAt: Double?
     private var online = false
     private var ignoring = false
 
@@ -219,7 +247,7 @@ private enum Wire: Codable {
     func launch(_ url: URL, arguments: [String]) throws {
         let child = Process()
         let fromChild = Pipe()
-        let toChild = Pipe()
+        let toChild = try helperPipe()
         child.executableURL = url
         child.arguments = arguments
         child.standardOutput = fromChild
@@ -253,7 +281,17 @@ private enum Wire: Codable {
                 }
                 if !self.ignoring, let lead = self.window.stableNavigation(at: now) { self.early(lead) }
                 let waiting = self.window.awaitingContinuation
-                let result = self.window.take(at: now)
+                var flush = false
+                let result = self.window.poll(at: now) { flush = true }
+                if flush && self.requestedAt == nil {
+                    self.requestedAt = now
+                    do { try self.lifeline?.fileHandleForWriting.write(contentsOf: Data([10])) }
+                    catch { self.fail("Dictation helper disconnected."); return }
+                }
+                if let start = self.requestedAt, now - start > 5 {
+                    self.fail("Dictation did not finalize. Restart listening and try again.")
+                    return
+                }
                 if !waiting && self.window.awaitingContinuation && !self.ignoring { self.partial("Still listening…") }
                 if result == nil, !self.ignoring, let input = self.window.planningCandidate(at: now) {
                     self.preview(input)
@@ -280,9 +318,10 @@ private enum Wire: Codable {
         case .error(let reason): fail(reason)
         case .words(let value, let begin, let end, let final):
             window.accept(value, start: begin, end: end, final: final, now: now)
+            if final || !window.hasInterim { requestedAt = nil }
             if window.text.isEmpty { ignoring = false }
             if !ignoring {
-                partial(window.text)
+                partial(window.partialText)
             }
         }
     }
@@ -305,6 +344,7 @@ private enum Wire: Codable {
         if let process, process.isRunning { process.terminate() }
         lifeline = nil
         process = nil
+        requestedAt = nil
         online = false
         ignoring = false
         window = PhraseWindow()
@@ -327,7 +367,7 @@ private func publish(_ message: Wire) {
     }
 }
 
-private func streamSpeech(_ language: String) async throws {
+private func streamSpeech(_ language: String, requests: AsyncStream<Void>) async throws {
     guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)),
           await DictationTranscriber.installedLocales.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) })
     else { throw AudioIssue("Install \(language) in System Settings → Keyboard → Dictation.") }
@@ -345,6 +385,13 @@ private func streamSpeech(_ language: String) async throws {
     try await analyzer.prepareToAnalyze(in: target)
     let (frames, feed) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(48))
     try await analyzer.start(inputSequence: frames)
+    let finalizer = Task {
+        for await _ in requests {
+            do { try await analyzer.finalize(through: nil) }
+            catch { publish(.error("Dictation could not finish this phrase.")); return }
+        }
+    }
+    defer { finalizer.cancel() }
     var first = true
     node.installTap(onBus: 0, bufferSize: 2048, format: input) { buffer, _ in
         guard buffer.frameLength > 0, buffer.format == input else { return }
@@ -384,13 +431,15 @@ private func streamSpeech(_ language: String) async throws {
 @MainActor func runVoiceHelperIfNeeded() {
     let args = CommandLine.arguments
     guard args.count == 3, args[1] == "--dictate" else { return }
+    let (requests, writer) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     DispatchQueue.global().async {
-        // The parent owns the only writer. Losing that end immediately ends capture.
-        _ = FileHandle.standardInput.availableData
+        // Each newline requests a flush. EOF means the parent has gone away.
+        while readLine() != nil { writer.yield(()) }
+        writer.finish()
         exit(0)
     }
     Task {
-        do { try await streamSpeech(args[2]) }
+        do { try await streamSpeech(args[2], requests: requests) }
         catch { publish(.error(error.localizedDescription)) }
         exit(1)
     }

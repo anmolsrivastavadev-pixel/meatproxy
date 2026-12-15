@@ -16,6 +16,7 @@ final class ReplayTests: XCTestCase {
         try await analyzer.start(inputSequence: input)
         var window = PhraseWindow()
         var activity = SpeechActivity()
+        var flushing = false
         var launches = [String]()
         var commands = [String]()
         let begin = ProcessInfo.processInfo.systemUptime
@@ -24,7 +25,7 @@ final class ReplayTests: XCTestCase {
                 let time = ProcessInfo.processInfo.systemUptime - begin
                 window.accept(String(result.text.characters), start: result.range.start.seconds,
                               end: result.range.end.seconds, final: result.isFinal, now: time)
-
+                if result.isFinal { flushing = false }
             }
         }
         defer { reader.cancel() }
@@ -44,7 +45,13 @@ final class ReplayTests: XCTestCase {
                 print("Early launch", time, app)
                 XCTAssertLessThan(time, 2)
             }
-            if let command = window.take(at: time) {
+            var flush = false
+            let result = window.poll(at: time) { flush = true }
+            if flush && !flushing {
+                flushing = true
+                try await analyzer.finalize(through: nil)
+            }
+            if let command = result {
                 print("Dispatched", time, command)
                 commands.append(command.lowercased())
             }

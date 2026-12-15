@@ -103,11 +103,7 @@ struct EscapePair {
             self?.clearEarly()
             self?.response = "Incomplete sentence. Please repeat the command."
         }
-        voice.partial = { [weak self] text in
-            guard let self else { return }
-            if let preview = self.preview, !text.isEmpty && text != preview.phrase { self.cancelPreview() }
-            self.heard = text
-        }
+        voice.partial = { [weak self] text in self?.receivePartial(text) }
         voice.preview = { [weak self] text in
             guard let self, self.listening, self.ready, !self.canInterrupt,
                   Self.planningEnabled(.standard), Self.corrected(text) == text else { return }
@@ -143,6 +139,12 @@ struct EscapePair {
             }
         }
         refresh()
+    }
+
+    func receivePartial(_ text: String) {
+        if Self.isStop(text) { stop(); return }
+        if let preview, !text.isEmpty && text != preview.phrase { cancelPreview() }
+        heard = text
     }
 
     func refresh() {
@@ -232,7 +234,7 @@ struct EscapePair {
         defaults.object(forKey: "planDuringSpeech") as? Bool ?? true
     }
 
-    static func isStop(_ input: String) -> Bool {
+    nonisolated static func isStop(_ input: String) -> Bool {
         let words = input.lowercased().split(whereSeparator: { $0.isWhitespace || $0.isPunctuation })
         let stopWords: Set<Substring> = ["stop","cancel","ferma","basta","annulla","abort","interrompi","fermati"]
         return (words.count == 1 || words.dropLast().last == "no") && stopWords.contains(words.last ?? "")

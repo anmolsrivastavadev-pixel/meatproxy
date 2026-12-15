@@ -110,7 +110,7 @@ final class OperatorClient {
       try server.start()
       do {
         _ = try await server.call(
-          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.10"]])
+          "initialize", ["clientInfo": ["name": "meatproxy", "version": "0.2.11"]])
         try server.send(["method": "initialized"])
       } catch {
         close()
@@ -377,7 +377,7 @@ private final class StdioBridge {
     try fm.createDirectory(at: root, withIntermediateDirectories: true)
     let process = Process()
     let fromServer = Pipe()
-    let toServer = Pipe()
+    let toServer = try helperPipe()
     process.executableURL = URL(fileURLWithPath: path)
     process.arguments =
       ["app-server", "--stdio", "-c", "web_search=\"disabled\"", "-c", "mcp_servers={}"]
@@ -414,7 +414,7 @@ private final class StdioBridge {
   }
 
   func stop() {
-    try? stdin?.close()
+    if let stdin { writer.async { try? stdin.close() } }
     stdin = nil
     if running { child?.terminate() }
     child = nil
@@ -429,7 +429,15 @@ private final class StdioBridge {
       throw BridgeError("Codex disconnected. Reconnect to continue.")
     }
     let bytes = try JSONSerialization.data(withJSONObject: frame) + Data([10])
-    writer.async { try? stdin.write(contentsOf: bytes) }
+    writer.async { [weak self] in
+      do { try stdin.write(contentsOf: bytes) }
+      catch {
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.stdin === stdin else { return }
+          self.stop()
+        }
+      }
+    }
   }
 
   func discard(_ method: String, _ params: Packet) {

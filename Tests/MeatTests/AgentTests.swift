@@ -227,3 +227,13 @@ extension AgentTests {
     }
   }
 }
+
+extension AgentTests {
+  func testHelperDisconnectReturnsWriteError() throws {
+    let pipe = try helperPipe()
+    let output = pipe.fileHandleForWriting
+    XCTAssertEqual(fcntl(output.fileDescriptor, F_GETNOSIGPIPE), 1)
+    try pipe.fileHandleForReading.close()
+    XCTAssertThrowsError(try output.write(contentsOf: Data([10])))
+  }
+}
