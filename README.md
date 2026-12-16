@@ -1,20 +1,38 @@
+<img src="Docs/icon.png" alt="" width="88" align="right">
+
 # meatproxy
 
-Inspired by [Volo](https://github.com/federicobarrosgiuffrida/Volo), meatproxy is an independently implemented, open-source macOS assistant.
+Control your Mac by voice or keyboard from a floating SwiftUI command bar. Open apps, set timers and find onscreen text locally, or ask Codex to work through a task on your main display.
 
-<img src="Docs/icon.png" alt="meatproxy waveform" width="96" align="right">
+**Early preview · macOS 26+ · Swift 6.2+ · [MIT](LICENSE)**
 
-After signing in through Codex, press **Control–Space**, type **Open Calculator**, then hit Return. The command bar floats above your other windows. You can also speak, point out a control by its label or ask Codex to work through a task on the main display.
+[Get started](#get-started) · [Commands](#try-it) · [Privacy](#control-and-privacy) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-**Early preview · macOS 26+ · Swift 6.2+ · MIT**
+<img src="Docs/voice.png" width="512" alt="The command bar listening to the sample phrase Open Calculator">
 
-## Interactive panels
+> [!IMPORTANT]
+> Visual control can send screenshots to Codex and act without another confirmation. By default, planning can start **during a pause in speech**, before you finish speaking. To wait for the final phrase, turn off **Preferences → More options → Plan visual tasks during speech pauses**. Press **Esc twice within one second** to end a session.
 
-Try **Show me my Mac’s performance**, **Create a timer for 25 minutes**, **Build me a calculator** or **Control my Mac**. These panels run locally. For generated content, type **UI show a bar chart for Monday 3, Tuesday 7 and Wednesday 4**, review the prompt and choose **Generate**. This sends text to Codex and uses your account quota. See the [panel guide](GENERATIVE-UI.md) for follow-ups, supported components and privacy boundaries.
+## Three ways to use the bar
+
+| Type this after setup | What happens |
+| --- | --- |
+| `Open Calculator` | A local shortcut launches the macOS app. |
+| `Build me a calculator` | A local keypad appears above the command bar. |
+| `UI show a bar chart of miles walked Mon 2 Tue 4 Wed 3 Thu 5 Fri 4 Sat 7 Sun 6` | Review the prompt and choose **Generate**. Codex receives text and returns data for a native panel. This uses account quota. |
+
+<details>
+<summary>See a sample chart and follow-up prompt</summary>
+
+<img src="Docs/chart.png" width="512" alt="A weekly walking chart with a draft request to switch to a line chart">
+
+Both previews use the app’s SwiftUI views with sample data. See the [panel guide](GENERATIVE-UI.md) for follow-ups, supported components and privacy boundaries.
+
+</details>
 
 ## Get started
 
-Install Xcode and select it as your developer directory. Clone this repository, then build and open the app.
+Install Xcode with Swift 6.2 or later and select it as your developer directory. Setup also requires a compatible Codex app-server and ChatGPT sign-in. If you don’t have one of the bundled copies listed below, install the [Codex CLI](https://developers.openai.com/codex/cli/). Clone this repository, then build and open the app.
 
 ```sh
 git clone https://github.com/anmolsrivastavadev-pixel/meatproxy.git
@@ -34,6 +52,8 @@ mkdir ~/Applications/meatproxy &&
   codesign --verify --strict ~/Applications/meatproxy/meatproxy.app &&
   open ~/Applications/meatproxy/meatproxy.app
 ```
+
+Sign in through Codex, choose **Open meatproxy**, then press **Control–Space**. Type **Open Calculator** and press Return. You can try this before granting screen or input access.
 
 ### Choose what to enable
 
@@ -86,21 +106,12 @@ Use the chevron at the left of the bar for compact mode, preferences and session
 
 ```sh
 swift test -c release
-MEATPROXY_CHECK_CODEX=1 swift test -c release --filter testOptionalAccountProbe
-MEATPROXY_CHECK_VISION=1 swift test -c release --filter AgentTests
-Scripts/check-speech.sh
 ```
 
-The default tests use local fixtures and isolated controls. The account probe checks a signed-in CLI. Visual tests send a solid red image and a simulated blue button to your model and consume quota. The speech replay uses Samantha and installed US English dictation. It runs without microphone access or desktop events. Neither probe captures your desktop. On an iCloud-synced checkout, use a local scratch directory if signing fails.
+The Swift package has no external library dependencies. The default suite uses local fixtures and isolated controls. See [Contributing](CONTRIBUTING.md) for the code map, optional probes, speech replay and [roadmap](CONTRIBUTING.md#roadmap).
 
-```sh
-swift test -c release --scratch-path "$(mktemp -d)"
-```
-
-Speech timing tests cover 393 English and Italian inputs compared with Volo 1.2.1. The tests check command boundaries, early navigation, corrections and incomplete phrases. Live results depend on the speech recognizer, browser, network and model. These tests do not establish full equivalence.
-
-The Swift package has no external library dependencies. See [Flow](Sources/Meat/Flow.swift) for command routing, [Voice](Sources/Meat/Voice.swift) for the helper, [Desktop](Sources/Meat/Desktop.swift) for local actions and [Agent](Sources/Meat/Agent.swift) for the Codex protocol. Please include a minimal reproduction, macOS version and sanitised test data in bug reports.
+Speech timing tests cover 393 English and Italian inputs compared with Volo 1.2.1. Live results depend on the speech recognizer, browser, network and model. These tests do not establish full equivalence.
 
 ## Project
 
-Created by [Anmol Srivastava](https://github.com/anmolsrivastavadev-pixel) with AI-assisted development. Independent of OpenAI and the Volo project. Released under the [MIT licence](LICENSE).
+Inspired by [Volo](https://github.com/federicobarrosgiuffrida/Volo) and independently implemented by [Anmol Srivastava](https://github.com/anmolsrivastavadev-pixel) with AI-assisted development. Independent of OpenAI and the Volo project. Released under the [MIT licence](LICENSE).
